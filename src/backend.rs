@@ -1,5 +1,6 @@
 mod environment;
 mod interpreter;
+mod proto;
 mod runtime_error;
 mod value;
 
