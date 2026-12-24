@@ -26,6 +26,42 @@ impl Scope {
             ..Default::default()
         }
     }
+
+    pub fn define(&mut self, name: &str, value: &Value) {
+        self.vars.insert(name.to_string(), value.clone());
+    }
+
+    pub fn assign(&mut self, name: &str, value: &Value) -> EnvResult<()> {
+        if self.vars.contains_key(name) {
+            self.vars.insert(name.into(), value.clone());
+            return Ok(());
+        }
+
+        if let Some(parent) = &self.parent {
+            return parent.borrow_mut().assign(name, value);
+        }
+
+        Err(EnvironmentError::UndefinedVariable {
+            name: name.to_string(),
+        })
+    }
+
+    pub fn get(&self, name: &str) -> EnvResult<Value> {
+        // Search the current scope
+        if let Some(value) = self.vars.get(name) {
+            return Ok(value.clone());
+        }
+
+        // Search the parent scope
+        if let Some(parent) = &self.parent {
+            return parent.borrow().get(name);
+        }
+
+        // Oh ooh
+        Err(EnvironmentError::UndefinedVariable {
+            name: name.to_string(),
+        })
+    }
 }
 
 pub type EnvResult<T> = Result<T, EnvironmentError>;
@@ -76,45 +112,14 @@ impl Env {
     }
 
     pub fn define(&mut self, name: &str, value: &Value) {
-        let scope = self.current_scope();
-        scope
-            .borrow_mut()
-            .vars
-            .insert(name.to_string(), value.clone());
+        self.current_scope().borrow_mut().define(name, value);
     }
 
     pub fn assign(&mut self, name: &str, value: &Value) -> EnvResult<()> {
-        let mut maybe_scope = Some(self.current_scope());
-
-        while let Some(scope) = maybe_scope {
-            if scope.borrow().vars.contains_key(name) {
-                scope
-                    .borrow_mut()
-                    .vars
-                    .insert(name.to_string(), value.clone());
-                return Ok(());
-            } else {
-                maybe_scope = scope.borrow().parent.clone();
-            }
-        }
-
-        Err(EnvironmentError::UndefinedVariable {
-            name: name.to_string(),
-        })
+        self.current_scope().borrow_mut().assign(name, value)
     }
 
     pub fn get(&self, name: &str) -> EnvResult<Value> {
-        let mut maybe_scope = Some(self.current_scope());
-        while let Some(scope) = maybe_scope {
-            if let Some(value) = scope.borrow().vars.get(name) {
-                return Ok(value.clone());
-            } else {
-                maybe_scope = scope.borrow().parent.clone();
-            }
-        }
-
-        Err(EnvironmentError::UndefinedVariable {
-            name: name.to_string(),
-        })
+        self.current_scope().borrow().get(name)
     }
 }
