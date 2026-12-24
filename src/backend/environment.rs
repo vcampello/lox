@@ -1,9 +1,32 @@
+#![allow(dead_code)] // remove thas one it replaces the other implementation
+
 use thiserror::Error;
 
 use super::Value;
-use std::collections::HashMap;
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-pub type Scope = HashMap<String, Value>;
+#[derive(Debug, Default)]
+pub struct Scope {
+    parent: Option<LinkedScope>,
+    vars: HashMap<String, Value>,
+}
+
+// REVIEW: is it possible to impl PartialOrd + PartialEq for this? It would solve the ugly impl for
+// FunctionValue in ./value.rs
+pub type LinkedScope = Rc<RefCell<Scope>>;
+
+impl Scope {
+    fn share(self) -> LinkedScope {
+        Rc::new(RefCell::new(self))
+    }
+
+    fn new(parent: Option<LinkedScope>) -> Self {
+        Self {
+            parent,
+            ..Default::default()
+        }
+    }
+}
 
 pub type EnvResult<T> = Result<T, EnvironmentError>;
 
@@ -14,44 +37,64 @@ pub enum EnvironmentError {
     UndefinedVariable { name: String },
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Env {
-    scopes: Vec<Scope>,
+    scopes: Vec<LinkedScope>,
+}
+
+impl Default for Env {
+    fn default() -> Self {
+        // env.scopes always has at least 1 item (the global scope)
+        Self::new()
+    }
 }
 
 impl Env {
     pub fn new() -> Self {
         Self {
-            scopes: vec![HashMap::new()],
+            scopes: vec![Scope::new(None).share()],
         }
     }
-
     pub fn begin_scope(&mut self) {
-        self.scopes.push(HashMap::new());
+        let parent = self.current_scope();
+        let new_scope = Scope::new(Some(parent));
+        self.scopes.push(new_scope.share());
     }
 
     pub fn end_scope(&mut self) {
-        // do not allow global scope to be dropped
+        // never pop the global scope
         if self.scopes.len() > 1 {
             self.scopes.pop();
         }
     }
 
-    fn last_scope(&mut self) -> &mut Scope {
+    pub fn current_scope(&self) -> LinkedScope {
         self.scopes
-            .last_mut()
+            .last()
             .expect("Scope is undefined. This should never happen")
+            .clone()
     }
 
     pub fn define(&mut self, name: &str, value: &Value) {
-        self.last_scope().insert(name.to_string(), value.clone());
+        let scope = self.current_scope();
+        scope
+            .borrow_mut()
+            .vars
+            .insert(name.to_string(), value.clone());
     }
 
     pub fn assign(&mut self, name: &str, value: &Value) -> EnvResult<()> {
-        for scope in self.scopes.iter_mut().rev() {
-            if scope.contains_key(name) {
-                scope.insert(name.to_string(), value.clone());
+        let mut maybe_scope = Some(self.current_scope());
+
+        while let Some(scope) = maybe_scope {
+            if scope.borrow().vars.contains_key(name) {
+                scope
+                    .borrow_mut()
+                    .vars
+                    .insert(name.to_string(), value.clone());
                 return Ok(());
+            } else {
+                maybe_scope = scope.borrow().parent.clone();
             }
         }
 
@@ -60,10 +103,13 @@ impl Env {
         })
     }
 
-    pub fn get(&self, name: &str) -> EnvResult<&Value> {
-        for scope in self.scopes.iter().rev() {
-            if let Some(value) = scope.get(name) {
-                return Ok(value);
+    pub fn get(&self, name: &str) -> EnvResult<Value> {
+        let mut maybe_scope = Some(self.current_scope());
+        while let Some(scope) = maybe_scope {
+            if let Some(value) = scope.borrow().vars.get(name) {
+                return Ok(value.clone());
+            } else {
+                maybe_scope = scope.borrow().parent.clone();
             }
         }
 

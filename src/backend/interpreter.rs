@@ -3,7 +3,32 @@ use std::io::{Write, stdout};
 use super::*;
 use crate::ast::*;
 
+/// Control flow signal. Carries information for unwinding loops and errors.
+#[derive(Debug, Clone)]
+pub enum Signal {
+    Break,
+    Continue,
+    Return { value: Value },
+    Error { error: RuntimeError },
+}
+
+impl From<Value> for Signal {
+    fn from(value: Value) -> Self {
+        Self::Return { value }
+    }
+}
+
+impl From<RuntimeError> for Signal {
+    fn from(value: RuntimeError) -> Self {
+        Self::Error { error: value }
+    }
+}
+
+/// Public Interpret result
 pub type InterpreterResult<T> = Result<T, RuntimeError>;
+
+/// Internal interpreter result to unwind loops.
+type SignalResult<T> = Result<T, Signal>;
 
 pub struct Interpreter {
     env: Env,
@@ -28,7 +53,17 @@ impl Interpreter {
         }
     }
 
-    pub fn interpret(&mut self, stmts: &[Stmt]) -> InterpreterResult<()> {
+    /// Execute a lox program and act as a boundary between internal flow logic and the external API
+    pub fn execute(&mut self, stmts: &[Stmt]) -> InterpreterResult<()> {
+        match self.visit_stmts(stmts) {
+            Ok(_) => Ok(()),
+            Err(Signal::Error { error }) => Err(error),
+            Err(_) => Ok(()),
+        }
+    }
+
+    /// Loop over a list of statements. This only exists so visit_stmt can remain atomic
+    fn visit_stmts(&mut self, stmts: &[Stmt]) -> SignalResult<()> {
         for stmt in stmts.iter() {
             self.visit_stmt(stmt)?;
         }
@@ -44,14 +79,14 @@ impl Interpreter {
 }
 
 impl StmtVisitor for Interpreter {
-    type Output = InterpreterResult<()>;
+    type Output = SignalResult<()>;
 
     fn visit_block(&mut self, stmt: &BlockStmt) -> Self::Output {
         // new scope for the upcoming block
         self.env.begin_scope();
 
         // the scope needs to be dropped regardless of the result
-        let result = self.interpret(&stmt.stmts);
+        let result = self.visit_stmts(&stmt.stmts);
         self.env.end_scope();
 
         result
@@ -105,14 +140,15 @@ impl StmtVisitor for Interpreter {
             let body_result = self.visit_stmt(&stmt.body);
             self.env.end_scope(); // drop while body scope
 
-            if let Err(e) = body_result {
-                match e.kind {
-                    RuntimeErrorKind::Continue => continue,
-                    RuntimeErrorKind::Break => break,
+            // REFACTOR: this could be nicer
+            if let Err(signal) = body_result {
+                match signal {
+                    Signal::Continue => continue,
+                    Signal::Break => break,
                     _ => {
                         // early exit: drop while condition variables
                         self.env.end_scope();
-                        return Err(e);
+                        return Err(signal);
                     }
                 };
             }
@@ -123,12 +159,12 @@ impl StmtVisitor for Interpreter {
         Ok(())
     }
 
-    fn visit_continue(&mut self, stmt: &ContinueStmt) -> Self::Output {
-        Err(RuntimeError::continue_signal(stmt.span))
+    fn visit_continue(&mut self, _stmt: &ContinueStmt) -> Self::Output {
+        Err(Signal::Continue)
     }
 
-    fn visit_break(&mut self, stmt: &BreakStmt) -> Self::Output {
-        Err(RuntimeError::break_signal(stmt.span))
+    fn visit_break(&mut self, _stmt: &BreakStmt) -> Self::Output {
+        Err(Signal::Break)
     }
 
     fn visit_for(&mut self, stmt: &ForStmt) -> Self::Output {
@@ -159,11 +195,7 @@ impl StmtVisitor for Interpreter {
             // run the increment expression for success & continue, but not break
             if let Some(increment) = &stmt.increment {
                 match body_result {
-                    Err(RuntimeError {
-                        kind: RuntimeErrorKind::Continue,
-                        ..
-                    })
-                    | Ok(_) => {
+                    Err(Signal::Continue) | Ok(_) => {
                         self.visit_expr(increment)
                             // clean up body scope in case of failure
                             .inspect_err(|_| self.env.end_scope())?;
@@ -173,14 +205,14 @@ impl StmtVisitor for Interpreter {
             };
 
             // handle the result of the body evaluation
-            if let Err(e) = body_result {
-                match e.kind {
-                    RuntimeErrorKind::Continue => continue,
-                    RuntimeErrorKind::Break => break,
+            if let Err(signal) = body_result {
+                match signal {
+                    Signal::Continue => continue,
+                    Signal::Break => break,
                     _ => {
                         // early exit: drop while condition variables
                         self.env.end_scope();
-                        return Err(e);
+                        return Err(signal);
                     }
                 };
             }
@@ -192,7 +224,10 @@ impl StmtVisitor for Interpreter {
     }
 
     fn visit_function(&mut self, stmt: &FunctionStmt) -> Self::Output {
-        let declaration = Value::Function(stmt.clone());
+        let declaration = Value::Function(FunctionValue {
+            stmt: stmt.clone(),
+            context: self.env.current_scope(),
+        });
         self.env.define(&stmt.name, &declaration);
         Ok(())
     }
@@ -204,12 +239,12 @@ impl StmtVisitor for Interpreter {
 
         let value = self.visit_expr(expr)?;
 
-        Err(RuntimeError::return_value(value, stmt.span))
+        Err(Signal::Return { value })
     }
 }
 
 impl ExprVisitor for Interpreter {
-    type Output = InterpreterResult<Value>;
+    type Output = SignalResult<Value>;
 
     fn visit_unary(&mut self, expr: &UnaryExpr) -> Self::Output {
         let right_result = self.visit_expr(&expr.right)?;
@@ -217,10 +252,7 @@ impl ExprVisitor for Interpreter {
         match (&expr.operator.value, right_result) {
             (UnaryOp::Neg, Value::Number(v)) => Ok(Value::Number(-v)),
             (UnaryOp::Not, v) => Ok(Value::Bool(!v.is_truthy())),
-            _ => Err(RuntimeError::invalid_op(
-                expr.operator.to_string(),
-                expr.span,
-            )),
+            _ => Err(RuntimeError::invalid_op(expr.operator.to_string(), expr.span).into()),
         }
     }
 
@@ -249,7 +281,7 @@ impl ExprVisitor for Interpreter {
             (BinaryOp::EqualEqual, l, r) => Ok(Value::Bool(l == r)),
             (BinaryOp::BangEqual, l, r) => Ok(Value::Bool(l != r)),
 
-            (op, ..) => Err(RuntimeError::invalid_op(op.to_string(), expr.span)),
+            (op, ..) => Err(RuntimeError::invalid_op(op.to_string(), expr.span).into()),
         }
     }
 
@@ -258,14 +290,11 @@ impl ExprVisitor for Interpreter {
     }
 
     fn visit_variable(&mut self, expr: &VariableExpr) -> Self::Output {
-        self.env
-            .get(&expr.var.lexeme)
-            .map_err(|e| match e {
-                EnvironmentError::UndefinedVariable { name: var_name } => {
-                    RuntimeError::undefined_var(var_name, expr.span)
-                }
-            })
-            .cloned()
+        self.env.get(&expr.var.lexeme).map_err(|e| match e {
+            EnvironmentError::UndefinedVariable { name: var_name } => {
+                RuntimeError::undefined_var(var_name, expr.span).into()
+            }
+        })
     }
 
     fn visit_assignment(&mut self, expr: &AssignmentExpr) -> Self::Output {
@@ -327,21 +356,22 @@ impl ExprVisitor for Interpreter {
         let func = match callee {
             Value::Function(v) => v,
             // should this be the span of callee instead?
-            _ => return Err(RuntimeError::not_callable(expr.callee.span)),
+            _ => return Err(RuntimeError::not_callable(expr.callee.span).into()),
         };
 
         // validate that the number of arguments is correct
-        if expr.arguments.len() != func.params.len() {
+        if expr.arguments.len() != func.stmt.params.len() {
             return Err(RuntimeError::incorrect_arity(
-                func.params.len(),
+                func.stmt.params.len(),
                 expr.arguments.len(),
                 expr.span,
-            ));
+            )
+            .into());
         }
 
         // Bind parameters
         self.env.begin_scope();
-        for (param, argument) in func.params.iter().zip(expr.arguments.iter()) {
+        for (param, argument) in func.stmt.params.iter().zip(expr.arguments.iter()) {
             // evaluate argument
             let value = self.visit_expr(argument)?;
             // assign to function scope
@@ -349,16 +379,13 @@ impl ExprVisitor for Interpreter {
         }
 
         // execute body
-        let result = self.visit_stmt(&func.body);
+        let result = self.visit_stmt(&func.stmt.body);
         self.env.end_scope();
 
         // Execute body and catch returns
         let value = match result {
             Ok(_) => Value::Nil,
-            Err(RuntimeError {
-                kind: RuntimeErrorKind::Return { value },
-                ..
-            }) => value,
+            Err(Signal::Return { value }) => value,
             Err(e) => {
                 return Err(e);
             }
