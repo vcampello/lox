@@ -122,4 +122,16 @@ impl Env {
     pub fn get(&self, name: &str) -> EnvResult<Value> {
         self.current_scope().borrow().get(name)
     }
+
+    // TODO: there should be a better way of doing this
+    pub fn enter_frame(&mut self, scope: LinkedScope) {
+        self.scopes.push(scope);
+        self.begin_scope();
+    }
+
+    // TODO: there should be a better way of doing this
+    pub fn leave_frame(&mut self) {
+        self.end_scope(); // end the scope
+        self.end_scope(); // pop the frame
+    }
 }

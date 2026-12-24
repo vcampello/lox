@@ -369,8 +369,10 @@ impl ExprVisitor for Interpreter {
             .into());
         }
 
+        // Enter the context of the closure
+        self.env.enter_frame(func.context);
+
         // Bind parameters
-        self.env.begin_scope();
         for (param, argument) in func.stmt.params.iter().zip(expr.arguments.iter()) {
             // evaluate argument
             let value = self.visit_expr(argument)?;
@@ -380,7 +382,9 @@ impl ExprVisitor for Interpreter {
 
         // execute body
         let result = self.visit_stmt(&func.stmt.body);
-        self.env.end_scope();
+
+        // Leave the context of the closure
+        self.env.leave_frame();
 
         // Execute body and catch returns
         let value = match result {
