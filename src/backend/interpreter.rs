@@ -234,7 +234,7 @@ impl StmtVisitor for Interpreter {
 
     fn visit_return(&mut self, stmt: &ReturnStmt) -> Self::Output {
         let Some(expr) = &stmt.value else {
-            return Ok(());
+            return Err(Signal::Return { value: Value::Nil });
         };
 
         let value = self.visit_expr(expr)?;
