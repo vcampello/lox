@@ -1,26 +1,28 @@
-use std::io::{Write, stdout};
+use std::{
+    fmt::Display,
+    io::{Write, stdout},
+};
 
 use super::*;
-use crate::ast::*;
+use crate::{ast::*, common::Span};
 
 /// Control flow signal. Carries information for unwinding loops and errors.
 #[derive(Debug, Clone)]
 pub enum Signal {
-    Break,
-    Continue,
-    Return { value: Value },
-    Error { error: RuntimeError },
+    Break { span: Span },
+    Continue { span: Span },
+    Return { span: Span, value: Value },
+    Error { error: RuntimeError }, // the runtime error already has the span
 }
 
-impl From<Value> for Signal {
-    fn from(value: Value) -> Self {
-        Self::Return { value }
-    }
-}
-
-impl From<RuntimeError> for Signal {
-    fn from(value: RuntimeError) -> Self {
-        Self::Error { error: value }
+impl Display for Signal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Signal::Break { .. } => write!(f, "break"),
+            Signal::Continue { .. } => write!(f, "continue"),
+            Signal::Return { value, .. } => write!(f, "{value}"),
+            Signal::Error { error, .. } => write!(f, "{error}"),
+        }
     }
 }
 
@@ -57,8 +59,19 @@ impl Interpreter {
     pub fn execute(&mut self, stmts: &[Stmt]) -> InterpreterResult<()> {
         match self.visit_stmts(stmts) {
             Ok(_) => Ok(()),
-            Err(Signal::Error { error }) => Err(error),
-            Err(_) => Ok(()),
+            Err(Signal::Error { error, .. }) => Err(error),
+            Err(signal) => match signal {
+                Signal::Break { span } => {
+                    Err(RuntimeError::invalid_signal(signal.to_string(), span))
+                }
+                Signal::Continue { span } => {
+                    Err(RuntimeError::invalid_signal(signal.to_string(), span))
+                }
+                Signal::Return { span, .. } => {
+                    Err(RuntimeError::invalid_signal(signal.to_string(), span))
+                }
+                Signal::Error { error, .. } => Err(error),
+            },
         }
     }
 
@@ -143,8 +156,8 @@ impl StmtVisitor for Interpreter {
             // REFACTOR: this could be nicer
             if let Err(signal) = body_result {
                 match signal {
-                    Signal::Continue => continue,
-                    Signal::Break => break,
+                    Signal::Continue { .. } => continue,
+                    Signal::Break { .. } => break,
                     _ => {
                         // early exit: drop while condition variables
                         self.env.end_scope();
@@ -159,12 +172,12 @@ impl StmtVisitor for Interpreter {
         Ok(())
     }
 
-    fn visit_continue(&mut self, _stmt: &ContinueStmt) -> Self::Output {
-        Err(Signal::Continue)
+    fn visit_continue(&mut self, stmt: &ContinueStmt) -> Self::Output {
+        Err(Signal::Continue { span: stmt.span })
     }
 
-    fn visit_break(&mut self, _stmt: &BreakStmt) -> Self::Output {
-        Err(Signal::Break)
+    fn visit_break(&mut self, stmt: &BreakStmt) -> Self::Output {
+        Err(Signal::Break { span: stmt.span })
     }
 
     fn visit_for(&mut self, stmt: &ForStmt) -> Self::Output {
@@ -195,7 +208,8 @@ impl StmtVisitor for Interpreter {
             // run the increment expression for success & continue, but not break
             if let Some(increment) = &stmt.increment {
                 match body_result {
-                    Err(Signal::Continue) | Ok(_) => {
+                    // TODO: review this. I'm pretty sure this isn't 100% correct
+                    Err(Signal::Continue { .. }) | Ok(_) => {
                         self.visit_expr(increment)
                             // clean up body scope in case of failure
                             .inspect_err(|_| self.env.end_scope())?;
@@ -204,11 +218,12 @@ impl StmtVisitor for Interpreter {
                 }
             };
 
+            // TODO: review this
             // handle the result of the body evaluation
             if let Err(signal) = body_result {
                 match signal {
-                    Signal::Continue => continue,
-                    Signal::Break => break,
+                    Signal::Continue { .. } => continue,
+                    Signal::Break { .. } => break,
                     _ => {
                         // early exit: drop while condition variables
                         self.env.end_scope();
@@ -234,12 +249,18 @@ impl StmtVisitor for Interpreter {
 
     fn visit_return(&mut self, stmt: &ReturnStmt) -> Self::Output {
         let Some(expr) = &stmt.value else {
-            return Err(Signal::Return { value: Value::Nil });
+            return Err(Signal::Return {
+                value: Value::Nil,
+                span: stmt.span,
+            });
         };
 
         let value = self.visit_expr(expr)?;
 
-        Err(Signal::Return { value })
+        Err(Signal::Return {
+            value,
+            span: stmt.span,
+        })
     }
 }
 
@@ -252,7 +273,9 @@ impl ExprVisitor for Interpreter {
         match (&expr.operator.value, right_result) {
             (UnaryOp::Neg, Value::Number(v)) => Ok(Value::Number(-v)),
             (UnaryOp::Not, v) => Ok(Value::Bool(!v.is_truthy())),
-            _ => Err(RuntimeError::invalid_op(expr.operator.to_string(), expr.span).into()),
+            _ => Err(Signal::Error {
+                error: RuntimeError::invalid_op(expr.operator.to_string(), expr.span),
+            }),
         }
     }
 
@@ -281,7 +304,9 @@ impl ExprVisitor for Interpreter {
             (BinaryOp::EqualEqual, l, r) => Ok(Value::Bool(l == r)),
             (BinaryOp::BangEqual, l, r) => Ok(Value::Bool(l != r)),
 
-            (op, ..) => Err(RuntimeError::invalid_op(op.to_string(), expr.span).into()),
+            (op, ..) => Err(Signal::Error {
+                error: RuntimeError::invalid_op(op.to_string(), expr.span),
+            }),
         }
     }
 
@@ -291,9 +316,9 @@ impl ExprVisitor for Interpreter {
 
     fn visit_variable(&mut self, expr: &VariableExpr) -> Self::Output {
         self.env.get(&expr.var.lexeme).map_err(|e| match e {
-            EnvironmentError::UndefinedVariable { name: var_name } => {
-                RuntimeError::undefined_var(var_name, expr.span).into()
-            }
+            EnvironmentError::UndefinedVariable { name: var_name } => Signal::Error {
+                error: RuntimeError::undefined_var(var_name, expr.span),
+            },
         })
     }
 
@@ -302,9 +327,9 @@ impl ExprVisitor for Interpreter {
         self.env
             .assign(&expr.name.lexeme, &result)
             .map_err(|e| match e {
-                EnvironmentError::UndefinedVariable { name: var_name } => {
-                    RuntimeError::undefined_var(var_name, expr.span)
-                }
+                EnvironmentError::UndefinedVariable { name: var_name } => Signal::Error {
+                    error: RuntimeError::undefined_var(var_name, expr.span),
+                },
             })?;
         Ok(result)
     }
@@ -356,17 +381,22 @@ impl ExprVisitor for Interpreter {
         let func = match callee {
             Value::Function(v) => v,
             // should this be the span of callee instead?
-            _ => return Err(RuntimeError::not_callable(expr.callee.span).into()),
+            _ => {
+                return Err(Signal::Error {
+                    error: RuntimeError::not_callable(expr.callee.span),
+                });
+            }
         };
 
         // validate that the number of arguments is correct
         if expr.arguments.len() != func.stmt.params.len() {
-            return Err(RuntimeError::incorrect_arity(
-                func.stmt.params.len(),
-                expr.arguments.len(),
-                expr.span,
-            )
-            .into());
+            return Err(Signal::Error {
+                error: RuntimeError::incorrect_arity(
+                    func.stmt.params.len(),
+                    expr.arguments.len(),
+                    expr.span,
+                ),
+            });
         }
 
         // Enter the context of the closure
@@ -386,10 +416,11 @@ impl ExprVisitor for Interpreter {
         // Leave the context of the closure
         self.env.leave_frame();
 
+        // TODO: is this logic correct?
         // Execute body and catch returns
         let value = match result {
             Ok(_) => Value::Nil,
-            Err(Signal::Return { value }) => value,
+            Err(Signal::Return { value, .. }) => value,
             Err(e) => {
                 return Err(e);
             }

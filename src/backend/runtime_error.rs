@@ -49,6 +49,13 @@ impl RuntimeError {
             kind: RuntimeErrorKind::FailedToWrite { message },
         }
     }
+
+    pub fn invalid_signal(signal: String, span: Span) -> Self {
+        Self {
+            span: span.into(),
+            kind: RuntimeErrorKind::InvalidSignal { signal },
+        }
+    }
 }
 
 #[derive(Clone, Error, Debug, Diagnostic)]
@@ -67,4 +74,7 @@ pub enum RuntimeErrorKind {
 
     #[error("failed to write to output buffer: {message}")]
     FailedToWrite { message: String },
+
+    #[error("invalid signal: {signal}")]
+    InvalidSignal { signal: String },
 }
