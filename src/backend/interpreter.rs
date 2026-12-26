@@ -6,22 +6,22 @@ use std::{
 use super::*;
 use crate::{ast::*, common::Span};
 
-/// Control flow signal. Carries information for unwinding loops and errors.
+/// Carries information for unwinding loops and errors.
 #[derive(Debug, Clone)]
-pub enum Signal {
+pub enum ControlFlow {
     Break { span: Span },
     Continue { span: Span },
     Return { span: Span, value: Value },
     Error { error: RuntimeError }, // the runtime error already has the span
 }
 
-impl Display for Signal {
+impl Display for ControlFlow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Signal::Break { .. } => write!(f, "break"),
-            Signal::Continue { .. } => write!(f, "continue"),
-            Signal::Return { value, .. } => write!(f, "{value}"),
-            Signal::Error { error, .. } => write!(f, "{error}"),
+            ControlFlow::Break { .. } => write!(f, "break"),
+            ControlFlow::Continue { .. } => write!(f, "continue"),
+            ControlFlow::Return { value, .. } => write!(f, "{value}"),
+            ControlFlow::Error { error, .. } => write!(f, "{error}"),
         }
     }
 }
@@ -30,7 +30,7 @@ impl Display for Signal {
 pub type InterpreterResult<T> = Result<T, RuntimeError>;
 
 /// Internal interpreter result to unwind loops.
-type SignalResult<T> = Result<T, Signal>;
+type SignalResult<T> = Result<T, ControlFlow>;
 
 pub struct Interpreter {
     env: Env,
@@ -58,19 +58,21 @@ impl Interpreter {
     /// Execute a lox program and act as a boundary between internal flow logic and the external API
     pub fn execute(&mut self, stmts: &[Stmt]) -> InterpreterResult<()> {
         match self.visit_stmts(stmts) {
-            Ok(_) => Ok(()),
-            Err(Signal::Error { error, .. }) => Err(error),
+            Ok(v) => Ok(v),
             Err(signal) => match signal {
-                Signal::Break { span } => {
-                    Err(RuntimeError::invalid_signal(signal.to_string(), span))
-                }
-                Signal::Continue { span } => {
-                    Err(RuntimeError::invalid_signal(signal.to_string(), span))
-                }
-                Signal::Return { span, .. } => {
-                    Err(RuntimeError::invalid_signal(signal.to_string(), span))
-                }
-                Signal::Error { error, .. } => Err(error),
+                ControlFlow::Break { span } => Err(RuntimeError::misplaced_control_flow(
+                    signal.to_string(),
+                    span,
+                )),
+                ControlFlow::Continue { span } => Err(RuntimeError::misplaced_control_flow(
+                    signal.to_string(),
+                    span,
+                )),
+                ControlFlow::Return { span, .. } => Err(RuntimeError::misplaced_control_flow(
+                    signal.to_string(),
+                    span,
+                )),
+                ControlFlow::Error { error, .. } => Err(error),
             },
         }
     }
@@ -156,8 +158,8 @@ impl StmtVisitor for Interpreter {
             // REFACTOR: this could be nicer
             if let Err(signal) = body_result {
                 match signal {
-                    Signal::Continue { .. } => continue,
-                    Signal::Break { .. } => break,
+                    ControlFlow::Continue { .. } => continue,
+                    ControlFlow::Break { .. } => break,
                     _ => {
                         // early exit: drop while condition variables
                         self.env.end_scope();
@@ -173,11 +175,11 @@ impl StmtVisitor for Interpreter {
     }
 
     fn visit_continue(&mut self, stmt: &ContinueStmt) -> Self::Output {
-        Err(Signal::Continue { span: stmt.span })
+        Err(ControlFlow::Continue { span: stmt.span })
     }
 
     fn visit_break(&mut self, stmt: &BreakStmt) -> Self::Output {
-        Err(Signal::Break { span: stmt.span })
+        Err(ControlFlow::Break { span: stmt.span })
     }
 
     fn visit_for(&mut self, stmt: &ForStmt) -> Self::Output {
@@ -209,7 +211,7 @@ impl StmtVisitor for Interpreter {
             if let Some(increment) = &stmt.increment {
                 match body_result {
                     // TODO: review this. I'm pretty sure this isn't 100% correct
-                    Err(Signal::Continue { .. }) | Ok(_) => {
+                    Err(ControlFlow::Continue { .. }) | Ok(_) => {
                         self.visit_expr(increment)
                             // clean up body scope in case of failure
                             .inspect_err(|_| self.env.end_scope())?;
@@ -222,8 +224,8 @@ impl StmtVisitor for Interpreter {
             // handle the result of the body evaluation
             if let Err(signal) = body_result {
                 match signal {
-                    Signal::Continue { .. } => continue,
-                    Signal::Break { .. } => break,
+                    ControlFlow::Continue { .. } => continue,
+                    ControlFlow::Break { .. } => break,
                     _ => {
                         // early exit: drop while condition variables
                         self.env.end_scope();
@@ -249,7 +251,7 @@ impl StmtVisitor for Interpreter {
 
     fn visit_return(&mut self, stmt: &ReturnStmt) -> Self::Output {
         let Some(expr) = &stmt.value else {
-            return Err(Signal::Return {
+            return Err(ControlFlow::Return {
                 value: Value::Nil,
                 span: stmt.span,
             });
@@ -257,7 +259,7 @@ impl StmtVisitor for Interpreter {
 
         let value = self.visit_expr(expr)?;
 
-        Err(Signal::Return {
+        Err(ControlFlow::Return {
             value,
             span: stmt.span,
         })
@@ -273,7 +275,7 @@ impl ExprVisitor for Interpreter {
         match (&expr.operator.value, right_result) {
             (UnaryOp::Neg, Value::Number(v)) => Ok(Value::Number(-v)),
             (UnaryOp::Not, v) => Ok(Value::Bool(!v.is_truthy())),
-            _ => Err(Signal::Error {
+            _ => Err(ControlFlow::Error {
                 error: RuntimeError::invalid_op(expr.operator.to_string(), expr.span),
             }),
         }
@@ -304,7 +306,7 @@ impl ExprVisitor for Interpreter {
             (BinaryOp::EqualEqual, l, r) => Ok(Value::Bool(l == r)),
             (BinaryOp::BangEqual, l, r) => Ok(Value::Bool(l != r)),
 
-            (op, ..) => Err(Signal::Error {
+            (op, ..) => Err(ControlFlow::Error {
                 error: RuntimeError::invalid_op(op.to_string(), expr.span),
             }),
         }
@@ -316,7 +318,7 @@ impl ExprVisitor for Interpreter {
 
     fn visit_variable(&mut self, expr: &VariableExpr) -> Self::Output {
         self.env.get(&expr.var.lexeme).map_err(|e| match e {
-            EnvironmentError::UndefinedVariable { name: var_name } => Signal::Error {
+            EnvironmentError::UndefinedVariable { name: var_name } => ControlFlow::Error {
                 error: RuntimeError::undefined_var(var_name, expr.span),
             },
         })
@@ -327,7 +329,7 @@ impl ExprVisitor for Interpreter {
         self.env
             .assign(&expr.name.lexeme, &result)
             .map_err(|e| match e {
-                EnvironmentError::UndefinedVariable { name: var_name } => Signal::Error {
+                EnvironmentError::UndefinedVariable { name: var_name } => ControlFlow::Error {
                     error: RuntimeError::undefined_var(var_name, expr.span),
                 },
             })?;
@@ -382,7 +384,7 @@ impl ExprVisitor for Interpreter {
             Value::Function(v) => v,
             // should this be the span of callee instead?
             _ => {
-                return Err(Signal::Error {
+                return Err(ControlFlow::Error {
                     error: RuntimeError::not_callable(expr.callee.span),
                 });
             }
@@ -390,7 +392,7 @@ impl ExprVisitor for Interpreter {
 
         // validate that the number of arguments is correct
         if expr.arguments.len() != func.stmt.params.len() {
-            return Err(Signal::Error {
+            return Err(ControlFlow::Error {
                 error: RuntimeError::incorrect_arity(
                     func.stmt.params.len(),
                     expr.arguments.len(),
@@ -420,7 +422,7 @@ impl ExprVisitor for Interpreter {
         // Execute body and catch returns
         let value = match result {
             Ok(_) => Value::Nil,
-            Err(Signal::Return { value, .. }) => value,
+            Err(ControlFlow::Return { value, .. }) => value,
             Err(e) => {
                 return Err(e);
             }

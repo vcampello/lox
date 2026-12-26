@@ -50,10 +50,10 @@ impl RuntimeError {
         }
     }
 
-    pub fn invalid_signal(signal: String, span: Span) -> Self {
+    pub fn misplaced_control_flow(signal: String, span: Span) -> Self {
         Self {
             span: span.into(),
-            kind: RuntimeErrorKind::InvalidSignal { signal },
+            kind: RuntimeErrorKind::MisplacedControlFlow { keyword: signal },
         }
     }
 }
@@ -75,6 +75,6 @@ pub enum RuntimeErrorKind {
     #[error("failed to write to output buffer: {message}")]
     FailedToWrite { message: String },
 
-    #[error("invalid signal: {signal}")]
-    InvalidSignal { signal: String },
+    #[error("misplaced {keyword}")]
+    MisplacedControlFlow { keyword: String },
 }
