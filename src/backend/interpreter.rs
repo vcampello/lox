@@ -406,7 +406,7 @@ impl ExprVisitor for Interpreter {
             .collect::<Result<_, _>>()?;
 
         // Enter the context of the closure
-        self.env.enter_frame(func.context);
+        self.env.enter_frame(func.scope);
 
         // Bind parameters
         for (param, arg) in func.stmt.params.iter().zip(args) {

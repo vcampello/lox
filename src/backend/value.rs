@@ -9,16 +9,16 @@ use crate::{ast::FunctionStmt, backend::LinkedScope};
 pub struct FunctionValue {
     id: u64, // used for comparing function identities
     pub stmt: FunctionStmt,
-    pub context: LinkedScope, // TODO: rename to scope
+    pub scope: LinkedScope,
 }
 
 impl FunctionValue {
-    pub fn new(stmt: FunctionStmt, context: LinkedScope) -> Self {
+    pub fn new(stmt: FunctionStmt, scope: LinkedScope) -> Self {
         static ID: AtomicU64 = AtomicU64::new(0);
         Self {
             id: ID.fetch_add(1, Ordering::Relaxed),
             stmt,
-            context,
+            scope,
         }
     }
 }
