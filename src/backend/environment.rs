@@ -5,21 +5,21 @@ use thiserror::Error;
 use super::Value;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
+pub type LinkedScope = Rc<RefCell<Scope>>;
+
+impl From<Scope> for LinkedScope {
+    fn from(value: Scope) -> Self {
+        Rc::new(RefCell::new(value))
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Scope {
     parent: Option<LinkedScope>,
     vars: HashMap<String, Value>,
 }
 
-// REVIEW: is it possible to impl PartialOrd + PartialEq for this? It would solve the ugly impl for
-// FunctionValue in ./value.rs
-pub type LinkedScope = Rc<RefCell<Scope>>;
-
 impl Scope {
-    fn share(self) -> LinkedScope {
-        Rc::new(RefCell::new(self))
-    }
-
     fn new(parent: Option<LinkedScope>) -> Self {
         Self {
             parent,
@@ -90,14 +90,14 @@ impl Default for Env {
 impl Env {
     pub fn new() -> Self {
         Self {
-            global: Scope::new(None).share(),
+            global: Scope::new(None).into(),
             scopes: vec![],
         }
     }
     pub fn begin_scope(&mut self) {
         let parent = self.current_scope();
         let new_scope = Scope::new(Some(parent));
-        self.scopes.push(new_scope.share());
+        self.scopes.push(new_scope.into());
     }
 
     pub fn end_scope(&mut self) {
