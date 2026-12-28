@@ -401,15 +401,20 @@ impl ExprVisitor for Interpreter {
             });
         }
 
+        // Evalute the arguments in the current scope
+        let args: Vec<Value> = expr
+            .arguments
+            .iter()
+            .map(|arg| self.visit_expr(arg))
+            .collect::<Result<_, _>>()?;
+
         // Enter the context of the closure
         self.env.enter_frame(func.context);
 
         // Bind parameters
-        for (param, argument) in func.stmt.params.iter().zip(expr.arguments.iter()) {
-            // evaluate argument
-            let value = self.visit_expr(argument)?;
+        for (param, arg) in func.stmt.params.iter().zip(args) {
             // assign to function scope
-            self.env.define(&param.lexeme, &value);
+            self.env.define(&param.lexeme, &arg);
         }
 
         // execute body
