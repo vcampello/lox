@@ -354,6 +354,7 @@ impl From<BreakStmt> for Stmt {
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
 pub struct ReturnStmt {
     pub span: Span,
+    // TODO: can't this be resolved to a nil expression instead of an option?
     pub value: Option<Expr>,
 }
 

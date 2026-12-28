@@ -1,7 +1,6 @@
 // Allow unused assignments - required by miette::Diagnostic derive macro
 #![allow(unused_assignments)]
 
-use super::Value;
 use crate::common::Span;
 use miette::{Diagnostic, SourceSpan};
 use thiserror::Error;
@@ -30,20 +29,6 @@ impl RuntimeError {
         }
     }
 
-    pub fn continue_signal(span: Span) -> Self {
-        Self {
-            kind: RuntimeErrorKind::Continue,
-            span: span.into(),
-        }
-    }
-
-    pub fn break_signal(span: Span) -> Self {
-        Self {
-            kind: RuntimeErrorKind::Break,
-            span: span.into(),
-        }
-    }
-
     pub fn not_callable(span: Span) -> Self {
         Self {
             span: span.into(),
@@ -58,17 +43,17 @@ impl RuntimeError {
         }
     }
 
-    pub fn return_value(value: Value, span: Span) -> Self {
-        Self {
-            span: span.into(),
-            kind: RuntimeErrorKind::Return { value },
-        }
-    }
-
     pub fn failed_to_write(message: String, span: Span) -> Self {
         Self {
             span: span.into(),
             kind: RuntimeErrorKind::FailedToWrite { message },
+        }
+    }
+
+    pub fn misplaced_control_flow(signal: String, span: Span) -> Self {
+        Self {
+            span: span.into(),
+            kind: RuntimeErrorKind::MisplacedControlFlow { keyword: signal },
         }
     }
 }
@@ -81,15 +66,6 @@ pub enum RuntimeErrorKind {
     #[error("undefined variable '{name}'")]
     UndefinedVariable { name: String },
 
-    #[error("continue")]
-    Continue,
-
-    #[error("creak")]
-    Break,
-
-    #[error("return {value}")]
-    Return { value: Value },
-
     #[error("not callable")]
     NotCallable,
 
@@ -98,4 +74,7 @@ pub enum RuntimeErrorKind {
 
     #[error("failed to write to output buffer: {message}")]
     FailedToWrite { message: String },
+
+    #[error("misplaced {keyword}")]
+    MisplacedControlFlow { keyword: String },
 }

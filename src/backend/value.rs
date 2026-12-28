@@ -1,13 +1,38 @@
 use std::fmt;
 
-use crate::ast::FunctionStmt;
+use crate::{ast::FunctionStmt, backend::LinkedScope};
+
+#[derive(Clone, Debug)]
+pub struct FunctionValue {
+    pub stmt: FunctionStmt,
+    pub context: LinkedScope,
+}
+
+impl PartialEq for FunctionValue {
+    fn eq(&self, other: &Self) -> bool {
+        // TODO: this is incomplete
+        self.stmt == other.stmt
+    }
+}
+
+impl PartialOrd for FunctionValue {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        self.stmt.partial_cmp(&other.stmt)
+    }
+}
+
+impl From<FunctionValue> for Value {
+    fn from(value: FunctionValue) -> Self {
+        Self::Function(Box::new(value))
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, PartialOrd)]
 pub enum Value {
     Bool(bool),
     Number(f64),
     String(String),
-    Function(FunctionStmt),
+    Function(Box<FunctionValue>),
     Nil,
 }
 
@@ -30,7 +55,7 @@ impl fmt::Display for Value {
             Self::Number(v) => write!(f, "{v}"),
             Self::Bool(v) => write!(f, "{v}"),
             Self::Nil => write!(f, "nil"),
-            Self::Function(v) => write!(f, "<funtion {}>", v.name),
+            Self::Function(v) => write!(f, "<funtion {}>", v.stmt.name),
         }
     }
 }

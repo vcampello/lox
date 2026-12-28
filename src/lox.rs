@@ -35,7 +35,7 @@ impl Lox {
         let tokens = scanner.scan_tokens()?;
         let mut parser = Parser::new(tokens);
         let stmts = parser.parse()?;
-        self.interpreter.interpret(&stmts)?;
+        self.interpreter.execute(&stmts)?;
 
         Ok(())
     }
