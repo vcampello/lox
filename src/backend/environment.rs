@@ -27,6 +27,7 @@ impl Scope {
         }
     }
 
+    // TODO: this should consume the value instead of cloning it silently
     pub fn define(&mut self, name: &str, value: &Value) {
         self.vars.insert(name.to_string(), value.clone());
     }

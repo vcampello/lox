@@ -241,11 +241,11 @@ impl StmtVisitor for Interpreter {
     }
 
     fn visit_function(&mut self, stmt: &FunctionStmt) -> Self::Output {
-        let declaration = Value::Function(FunctionValue {
+        let declaration = FunctionValue {
             stmt: stmt.clone(),
             context: self.env.current_scope(),
-        });
-        self.env.define(&stmt.name, &declaration);
+        };
+        self.env.define(&stmt.name, &declaration.into());
         Ok(())
     }
 

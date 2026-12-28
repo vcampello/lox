@@ -2,15 +2,6 @@ use std::fmt;
 
 use crate::{ast::FunctionStmt, backend::LinkedScope};
 
-#[derive(Clone, Debug, PartialEq, PartialOrd)]
-pub enum Value {
-    Bool(bool),
-    Number(f64),
-    String(String),
-    Function(FunctionValue),
-    Nil,
-}
-
 #[derive(Clone, Debug)]
 pub struct FunctionValue {
     pub stmt: FunctionStmt,
@@ -19,6 +10,7 @@ pub struct FunctionValue {
 
 impl PartialEq for FunctionValue {
     fn eq(&self, other: &Self) -> bool {
+        // TODO: this is incomplete
         self.stmt == other.stmt
     }
 }
@@ -27,6 +19,21 @@ impl PartialOrd for FunctionValue {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
         self.stmt.partial_cmp(&other.stmt)
     }
+}
+
+impl From<FunctionValue> for Value {
+    fn from(value: FunctionValue) -> Self {
+        Self::Function(Box::new(value))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, PartialOrd)]
+pub enum Value {
+    Bool(bool),
+    Number(f64),
+    String(String),
+    Function(Box<FunctionValue>),
+    Nil,
 }
 
 impl Value {
