@@ -82,7 +82,6 @@ pub struct Env {
 
 impl Default for Env {
     fn default() -> Self {
-        // env.scopes always has at least 1 item (the global scope)
         Self::new()
     }
 }
@@ -94,6 +93,7 @@ impl Env {
             scopes: vec![],
         }
     }
+
     pub fn begin_scope(&mut self) {
         let parent = self.current_scope();
         let new_scope = Scope::new(Some(parent));
@@ -108,6 +108,12 @@ impl Env {
         self.scopes.last().unwrap_or(&self.global).clone()
     }
 
+    /// Define a variable in the global scope
+    pub fn define_global(&mut self, name: &str, value: &Value) {
+        self.global.borrow_mut().define(name, value);
+    }
+
+    /// Define a variable in the current scope
     pub fn define(&mut self, name: &str, value: &Value) {
         self.current_scope().borrow_mut().define(name, value);
     }
@@ -120,15 +126,13 @@ impl Env {
         self.current_scope().borrow().get(name)
     }
 
-    // TODO: there should be a better way of doing this
-    pub fn enter_frame(&mut self, scope: LinkedScope) {
-        self.scopes.push(scope);
-        self.begin_scope();
+    /// Starts a call scope whose parent is the closure's scope, not the caller's.
+    pub fn enter_frame(&mut self, closure: LinkedScope) {
+        self.scopes.push(Scope::new(Some(closure)).into());
     }
 
-    // TODO: there should be a better way of doing this
+    /// Ends a call scope whose parent is the closure's scope, not the caller's.
     pub fn leave_frame(&mut self) {
-        self.end_scope(); // end the scope
-        self.end_scope(); // pop the frame
+        self.end_scope();
     }
 }

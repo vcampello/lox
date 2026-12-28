@@ -9,7 +9,7 @@ use crate::{ast::FunctionStmt, backend::LinkedScope};
 pub struct FunctionValue {
     id: u64, // used for comparing function identities
     pub stmt: FunctionStmt,
-    pub scope: LinkedScope,
+    pub scope: LinkedScope, // This leaks memory but I'm not sure how to resolve it without an arena
 }
 
 impl FunctionValue {
