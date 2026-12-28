@@ -20,7 +20,7 @@ impl Display for ControlFlow {
         match self {
             ControlFlow::Break { .. } => write!(f, "break"),
             ControlFlow::Continue { .. } => write!(f, "continue"),
-            ControlFlow::Return { value, .. } => write!(f, "{value}"),
+            ControlFlow::Return { .. } => write!(f, "return"),
             ControlFlow::Error { error, .. } => write!(f, "{error}"),
         }
     }
