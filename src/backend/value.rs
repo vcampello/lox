@@ -55,7 +55,7 @@ impl fmt::Display for Value {
             Self::Number(v) => write!(f, "{v}"),
             Self::Bool(v) => write!(f, "{v}"),
             Self::Nil => write!(f, "nil"),
-            Self::Function(v) => write!(f, "<funtion {}>", v.stmt.name),
+            Self::Function(v) => write!(f, "<fun {}>", v.stmt.name),
         }
     }
 }
