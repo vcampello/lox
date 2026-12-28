@@ -27,14 +27,13 @@ impl Scope {
         }
     }
 
-    // TODO: this should consume the value instead of cloning it silently
-    pub fn define(&mut self, name: &str, value: &Value) {
-        self.vars.insert(name.to_string(), value.clone());
+    pub fn define(&mut self, name: &str, value: Value) {
+        self.vars.insert(name.to_string(), value);
     }
 
-    pub fn assign(&mut self, name: &str, value: &Value) -> EnvResult<()> {
+    pub fn assign(&mut self, name: &str, value: Value) -> EnvResult<()> {
         if self.vars.contains_key(name) {
-            self.vars.insert(name.into(), value.clone());
+            self.vars.insert(name.into(), value);
             return Ok(());
         }
 
@@ -109,16 +108,16 @@ impl Env {
     }
 
     /// Define a variable in the global scope
-    pub fn define_global(&mut self, name: &str, value: &Value) {
+    pub fn define_global(&mut self, name: &str, value: Value) {
         self.global.borrow_mut().define(name, value);
     }
 
     /// Define a variable in the current scope
-    pub fn define(&mut self, name: &str, value: &Value) {
+    pub fn define(&mut self, name: &str, value: Value) {
         self.current_scope().borrow_mut().define(name, value);
     }
 
-    pub fn assign(&mut self, name: &str, value: &Value) -> EnvResult<()> {
+    pub fn assign(&mut self, name: &str, value: Value) -> EnvResult<()> {
         self.current_scope().borrow_mut().assign(name, value)
     }
 

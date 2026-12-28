@@ -124,7 +124,7 @@ impl StmtVisitor for Interpreter {
             Some(expr) => self.visit_expr(expr)?,
             None => Value::Nil,
         };
-        self.env.define(&stmt.name, &value);
+        self.env.define(&stmt.name, value.clone());
         Ok(())
     }
 
@@ -242,7 +242,7 @@ impl StmtVisitor for Interpreter {
 
     fn visit_function(&mut self, stmt: &FunctionStmt) -> Self::Output {
         let declaration = FunctionValue::new(stmt.clone(), self.env.current_scope());
-        self.env.define(&stmt.name, &declaration.into());
+        self.env.define(&stmt.name, declaration.into());
         Ok(())
     }
 
@@ -324,7 +324,7 @@ impl ExprVisitor for Interpreter {
     fn visit_assignment(&mut self, expr: &AssignmentExpr) -> Self::Output {
         let result = self.visit_expr(&expr.value)?;
         self.env
-            .assign(&expr.name.lexeme, &result)
+            .assign(&expr.name.lexeme, result.clone())
             .map_err(|e| match e {
                 EnvironmentError::UndefinedVariable { name: var_name } => ControlFlow::Error {
                     error: RuntimeError::undefined_var(var_name, expr.span),
@@ -411,7 +411,7 @@ impl ExprVisitor for Interpreter {
         // Bind parameters
         for (param, arg) in func.stmt.params.iter().zip(args) {
             // assign to function scope
-            self.env.define(&param.lexeme, &arg);
+            self.env.define(&param.lexeme, arg);
         }
 
         // execute body
