@@ -76,6 +76,7 @@ pub enum EnvironmentError {
 
 #[derive(Debug)]
 pub struct Env {
+    global: LinkedScope,
     scopes: Vec<LinkedScope>,
 }
 
@@ -89,7 +90,8 @@ impl Default for Env {
 impl Env {
     pub fn new() -> Self {
         Self {
-            scopes: vec![Scope::new(None).share()],
+            global: Scope::new(None).share(),
+            scopes: vec![],
         }
     }
     pub fn begin_scope(&mut self) {
@@ -99,17 +101,11 @@ impl Env {
     }
 
     pub fn end_scope(&mut self) {
-        // never pop the global scope
-        if self.scopes.len() > 1 {
-            self.scopes.pop();
-        }
+        self.scopes.pop();
     }
 
     pub fn current_scope(&self) -> LinkedScope {
-        self.scopes
-            .last()
-            .expect("Scope is undefined. This should never happen")
-            .clone()
+        self.scopes.last().unwrap_or(&self.global).clone()
     }
 
     pub fn define(&mut self, name: &str, value: &Value) {
