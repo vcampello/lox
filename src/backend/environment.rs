@@ -32,8 +32,8 @@ impl Scope {
     }
 
     pub fn assign(&mut self, name: &str, value: Value) -> EnvResult<()> {
-        if self.vars.contains_key(name) {
-            self.vars.insert(name.into(), value);
+        if let Some(slot) = self.vars.get_mut(name) {
+            *slot = value;
             return Ok(());
         }
 
