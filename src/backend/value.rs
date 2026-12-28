@@ -1,23 +1,37 @@
-use std::fmt;
+use std::{
+    fmt,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use crate::{ast::FunctionStmt, backend::LinkedScope};
 
 #[derive(Clone, Debug)]
 pub struct FunctionValue {
+    id: u64, // used for comparing function identities
     pub stmt: FunctionStmt,
-    pub context: LinkedScope,
+    pub context: LinkedScope, // TODO: rename to scope
+}
+
+impl FunctionValue {
+    pub fn new(stmt: FunctionStmt, context: LinkedScope) -> Self {
+        static ID: AtomicU64 = AtomicU64::new(0);
+        Self {
+            id: ID.fetch_add(1, Ordering::Relaxed),
+            stmt,
+            context,
+        }
+    }
 }
 
 impl PartialEq for FunctionValue {
     fn eq(&self, other: &Self) -> bool {
-        // TODO: this is incomplete
-        self.stmt == other.stmt
+        self.id == other.id
     }
 }
 
 impl PartialOrd for FunctionValue {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        self.stmt.partial_cmp(&other.stmt)
+        self.id.partial_cmp(&other.id)
     }
 }
 
