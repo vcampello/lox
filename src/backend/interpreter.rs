@@ -418,14 +418,26 @@ impl ExprVisitor for Interpreter {
         // Leave the context of the closure
         self.env.leave_frame();
 
-        // TODO: is this logic correct?
-        // Execute body and catch returns
+        // Catch returns
         let value = match result {
             Ok(_) => Value::Nil,
-            Err(ControlFlow::Return { value, .. }) => value,
-            Err(e) => {
-                return Err(e);
-            }
+            // REFACTOR: this is so ugly
+            Err(signal) => match signal {
+                ControlFlow::Return { value, .. } => value,
+                ControlFlow::Break { span } => {
+                    return Err(ControlFlow::Error {
+                        error: RuntimeError::misplaced_control_flow(signal.to_string(), span),
+                    });
+                }
+                ControlFlow::Continue { span } => {
+                    return Err(ControlFlow::Error {
+                        error: RuntimeError::misplaced_control_flow(signal.to_string(), span),
+                    });
+                }
+                ControlFlow::Error { .. } => {
+                    return Err(signal);
+                }
+            },
         };
 
         Ok(value)
