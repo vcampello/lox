@@ -130,7 +130,6 @@ impl Env {
         self.scopes.push(Scope::new(Some(closure)).into());
     }
 
-    /// Ends a call scope whose parent is the closure's scope, not the caller's.
     pub fn leave_frame(&mut self) {
         self.end_scope();
     }
