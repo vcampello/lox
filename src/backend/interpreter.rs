@@ -151,36 +151,14 @@ impl StmtVisitor for Interpreter {
     }
 
     fn visit_while(&mut self, stmt: &WhileStmt) -> Self::Output {
-        // capture condition variables separately
-        self.env.begin_scope();
-
-        while self
-            .visit_expr(&stmt.condition)
-            // clean up condition scope in case of failure
-            .inspect_err(|_| self.env.end_scope())?
-            .is_truthy()
-        {
-            // capture the body result
-            self.env.begin_scope(); // capture while body scope
-            let body_result = self.visit_stmt(&stmt.body);
-            self.env.end_scope(); // drop while body scope
-
-            // REFACTOR: this could be nicer
-            if let Err(signal) = body_result {
-                match signal {
-                    ControlFlow::Continue { .. } => continue,
-                    ControlFlow::Break { .. } => break,
-                    _ => {
-                        // early exit: drop while condition variables
-                        self.env.end_scope();
-                        return Err(signal);
-                    }
-                };
+        while self.visit_expr(&stmt.condition)?.is_truthy() {
+            match self.visit_stmt(&stmt.body) {
+                Ok(_) | Err(ControlFlow::Continue { .. }) => {}
+                Err(ControlFlow::Break { .. }) => break,
+                Err(signal) => return Err(signal),
             }
         }
 
-        // drop while loop condition variables
-        self.env.end_scope();
         Ok(())
     }
 
