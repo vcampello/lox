@@ -60,15 +60,9 @@ impl Interpreter {
         match self.visit_stmts(stmts) {
             Ok(v) => Ok(v),
             Err(signal) => match signal {
-                ControlFlow::Break { span } => Err(RuntimeError::misplaced_control_flow(
-                    signal.to_string(),
-                    span,
-                )),
-                ControlFlow::Continue { span } => Err(RuntimeError::misplaced_control_flow(
-                    signal.to_string(),
-                    span,
-                )),
-                ControlFlow::Return { span, .. } => Err(RuntimeError::misplaced_control_flow(
+                ControlFlow::Break { span }
+                | ControlFlow::Continue { span }
+                | ControlFlow::Return { span, .. } => Err(RuntimeError::misplaced_control_flow(
                     signal.to_string(),
                     span,
                 )),
