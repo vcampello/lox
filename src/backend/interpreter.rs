@@ -165,60 +165,39 @@ impl StmtVisitor for Interpreter {
 
     fn visit_for(&mut self, stmt: &ForStmt) -> Self::Output {
         // capture for loop initializer in a new scope
-        self.env.begin_scope();
+        self.with_scope(|this| {
+            // run the initializer once
+            if let Some(initializer) = &stmt.initializer {
+                this.visit_stmt(initializer)?;
+            }
 
-        // run the initializer once
-        if let Some(initializer) = &stmt.initializer {
-            self.visit_stmt(initializer).inspect_err(|_| {
-                // drop for loop condition variables
-                self.env.end_scope();
-            })?;
-        }
-
-        while match &stmt.condition {
-            Some(expr) => self
-                .visit_expr(expr)
-                // clean up condition scope in case of failure
-                .inspect_err(|_| self.env.end_scope())?
-                .is_truthy(),
-            None => true,
-        } {
-            // capture the body result
-            self.env.begin_scope(); // capture while body scope
-            let body_result = self.visit_stmt(&stmt.body);
-            self.env.end_scope(); // drop while body scope
-
-            // run the increment expression for success & continue, but not break
-            if let Some(increment) = &stmt.increment {
-                match body_result {
-                    // TODO: review this. I'm pretty sure this isn't 100% correct
-                    Err(ControlFlow::Continue { .. }) | Ok(_) => {
-                        self.visit_expr(increment)
-                            // clean up body scope in case of failure
-                            .inspect_err(|_| self.env.end_scope())?;
-                    }
-                    _ => {}
+            loop {
+                // evaluate the condition
+                if let Some(expr) = &stmt.condition
+                    && !this.visit_expr(expr)?.is_truthy()
+                {
+                    break;
                 }
-            };
 
-            // TODO: review this
-            // handle the result of the body evaluation
-            if let Err(signal) = body_result {
-                match signal {
-                    ControlFlow::Continue { .. } => continue,
-                    ControlFlow::Break { .. } => break,
-                    _ => {
-                        // early exit: drop while condition variables
-                        self.env.end_scope();
+                // evaluate the body
+                match this.visit_stmt(&stmt.body) {
+                    // run the increment expression for success & continue
+                    Ok(_) | Err(ControlFlow::Continue { .. }) => {
+                        if let Some(increment) = &stmt.increment {
+                            this.visit_expr(increment)?;
+                        };
+                    }
+                    // escape the loop
+                    Err(ControlFlow::Break { .. }) => break,
+                    Err(signal @ (ControlFlow::Return { .. } | ControlFlow::Error { .. })) => {
                         return Err(signal);
                     }
-                };
+                }
             }
-        }
-        // drop for loop condition variables
-        self.env.end_scope();
 
-        Ok(())
+            // loop finished
+            Ok(())
+        })
     }
 
     fn visit_function(&mut self, stmt: &FunctionStmt) -> Self::Output {
