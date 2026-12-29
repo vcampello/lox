@@ -56,6 +56,13 @@ impl RuntimeError {
             kind: RuntimeErrorKind::MisplacedControlFlow { keyword: signal },
         }
     }
+
+    pub fn native(name: &'static str, message: String, span: Span) -> Self {
+        Self {
+            span: span.into(),
+            kind: RuntimeErrorKind::Native { name, message },
+        }
+    }
 }
 
 #[derive(Clone, Error, Debug, Diagnostic)]
@@ -77,4 +84,7 @@ pub enum RuntimeErrorKind {
 
     #[error("misplaced {keyword}")]
     MisplacedControlFlow { keyword: String },
+
+    #[error("native {name}: {message}")]
+    Native { name: &'static str, message: String },
 }

@@ -41,12 +41,55 @@ impl From<FunctionValue> for Value {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct NativeFunctionValue {
+    id: u64, // used for comparing function identities
+    pub name: &'static str,
+    pub arity: usize,
+
+    pub f: NativeFunctionClosure,
+}
+
+// TODO: decide whether to use a ValueError enum
+pub type NativeFunctionClosure = fn(&[Value]) -> Result<Value, String>;
+
+impl NativeFunctionValue {
+    pub fn new(name: &'static str, arity: usize, f: NativeFunctionClosure) -> Self {
+        static ID: AtomicU64 = AtomicU64::new(0);
+        Self {
+            name,
+            id: ID.fetch_add(1, Ordering::Relaxed),
+            arity,
+            f,
+        }
+    }
+}
+
+impl PartialEq for NativeFunctionValue {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl PartialOrd for NativeFunctionValue {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        self.id.partial_cmp(&other.id)
+    }
+}
+
+impl From<NativeFunctionValue> for Value {
+    fn from(value: NativeFunctionValue) -> Self {
+        Self::NativeFunction(Box::new(value))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, PartialOrd)]
 pub enum Value {
     Bool(bool),
     Number(f64),
     String(String),
     Function(Box<FunctionValue>),
+    NativeFunction(Box<NativeFunctionValue>),
     Nil,
 }
 
@@ -70,6 +113,7 @@ impl fmt::Display for Value {
             Self::Bool(v) => write!(f, "{v}"),
             Self::Nil => write!(f, "nil"),
             Self::Function(v) => write!(f, "<fun {}>", v.stmt.name),
+            Self::NativeFunction(v) => write!(f, "<native fun {}>", v.name),
         }
     }
 }

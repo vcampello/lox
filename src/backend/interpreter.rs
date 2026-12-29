@@ -55,8 +55,23 @@ impl Interpreter {
         }
     }
 
+    fn register_std_lib(&mut self) {
+        // FIX: this needs to be the global scope. it's okay for now
+        let clock_fn = NativeFunctionValue::new("clock", 0, |_| {
+            use std::time::SystemTime;
+
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map(|v| Value::Number(v.as_secs_f64()))
+                .map_err(|e| e.to_string())
+        });
+        self.env.define_global(clock_fn.name, clock_fn.into());
+    }
+
     /// Execute a lox program and act as a boundary between internal flow logic and the external API
     pub fn execute(&mut self, stmts: &[Stmt]) -> InterpreterResult<()> {
+        // TODO: move this to a more sensible mechanism. It's okay for the PoC
+        self.register_std_lib();
         match self.visit_stmts(stmts) {
             Ok(v) => Ok(v),
             Err(signal) => match signal {
@@ -95,6 +110,41 @@ impl Interpreter {
         writeln!(self.stdout, "{message}")
             .expect("failed to write to stdout - this should never fail");
     }
+
+    fn call_function(&mut self, func: &FunctionValue, args: &[Value]) -> SignalResult<Value> {
+        // Enter the context of the closure
+        self.env.enter_frame(func.scope.clone());
+
+        // Bind parameters
+        for (param, arg) in func.stmt.params.iter().zip(args) {
+            // assign to function scope
+            self.env.define(&param.lexeme, arg.clone());
+        }
+
+        // execute body
+        let result = self.visit_stmt(&func.stmt.body);
+
+        // Leave the context of the closure
+        self.env.leave_frame();
+
+        // Catch returns
+        match result {
+            // function always return something
+            Ok(()) => Ok(Value::Nil),
+            Err(signal) => match signal {
+                // it returned an actual value
+                ControlFlow::Return { value, .. } => Ok(value),
+                // invalid signals
+                ControlFlow::Break { span } | ControlFlow::Continue { span } => {
+                    Err(ControlFlow::Error {
+                        error: RuntimeError::misplaced_control_flow(signal.to_string(), span),
+                    })
+                }
+                // oh no
+                ControlFlow::Error { .. } => Err(signal),
+            },
+        }
+    }
 }
 
 impl StmtVisitor for Interpreter {
@@ -121,7 +171,7 @@ impl StmtVisitor for Interpreter {
             Some(expr) => self.visit_expr(expr)?,
             None => Value::Nil,
         };
-        self.env.define(&stmt.name, value.clone());
+        self.env.define(&stmt.name, value);
         Ok(())
     }
 
@@ -179,7 +229,7 @@ impl StmtVisitor for Interpreter {
                     Ok(_) | Err(ControlFlow::Continue { .. }) => {
                         if let Some(increment) = &stmt.increment {
                             this.visit_expr(increment)?;
-                        };
+                        }
                     }
                     // escape the loop
                     Err(ControlFlow::Break { .. }) => break,
@@ -330,9 +380,10 @@ impl ExprVisitor for Interpreter {
         // fetch function definition from environment
         let callee = self.visit_expr(&expr.callee)?;
 
-        // extract function
-        let func = match callee {
-            Value::Function(v) => v,
+        // extract the arity
+        let arity = match &callee {
+            Value::Function(v) => v.stmt.params.len(),
+            Value::NativeFunction(v) => v.arity,
             // should this be the span of callee instead?
             _ => {
                 return Err(ControlFlow::Error {
@@ -342,54 +393,29 @@ impl ExprVisitor for Interpreter {
         };
 
         // validate that the number of arguments is correct
-        if expr.arguments.len() != func.stmt.params.len() {
+        if expr.arguments.len() != arity {
             return Err(ControlFlow::Error {
-                error: RuntimeError::incorrect_arity(
-                    func.stmt.params.len(),
-                    expr.arguments.len(),
-                    expr.span,
-                ),
+                error: RuntimeError::incorrect_arity(arity, expr.arguments.len(), expr.span),
             });
         }
 
-        // Evalute the arguments in the current scope
+        // evaluate args in the current scope
         let args: Vec<Value> = expr
             .arguments
             .iter()
             .map(|arg| self.visit_expr(arg))
             .collect::<Result<_, _>>()?;
 
-        // Enter the context of the closure
-        self.env.enter_frame(func.scope);
-
-        // Bind parameters
-        for (param, arg) in func.stmt.params.iter().zip(args) {
-            // assign to function scope
-            self.env.define(&param.lexeme, arg);
-        }
-
-        // execute body
-        let result = self.visit_stmt(&func.stmt.body);
-
-        // Leave the context of the closure
-        self.env.leave_frame();
-
-        // Catch returns
-        match result {
-            // function always return something
-            Ok(()) => Ok(Value::Nil),
-            Err(signal) => match signal {
-                // it returned an actual value
-                ControlFlow::Return { value, .. } => Ok(value),
-                // invalid signals
-                ControlFlow::Break { span } | ControlFlow::Continue { span } => {
-                    Err(ControlFlow::Error {
-                        error: RuntimeError::misplaced_control_flow(signal.to_string(), span),
-                    })
-                }
-                // oh no
-                ControlFlow::Error { .. } => Err(signal),
+        // invoke the function
+        match callee {
+            Value::Function(func) => self.call_function(&func, &args),
+            Value::NativeFunction(native) => match (native.f)(&args) {
+                Ok(v) => Ok(v),
+                Err(e) => Err(ControlFlow::Error {
+                    error: RuntimeError::native(native.name, e, expr.span),
+                }),
             },
+            _ => unreachable!("non-callables returned above"),
         }
     }
 }
