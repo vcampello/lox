@@ -55,9 +55,9 @@ impl Interpreter {
         }
     }
 
+    // TODO: this doesn't belong inside the interpreter
     fn register_std_lib(&mut self) {
-        // FIX: this needs to be the global scope. it's okay for now
-        let clock_fn = NativeFunctionValue::new("clock", 0, |_| {
+        let clock_fn = NativeFunctionValue::new("clock", 0, |_, _| {
             use std::time::SystemTime;
 
             SystemTime::now()
@@ -65,7 +65,16 @@ impl Interpreter {
                 .map(|v| Value::Number(v.as_secs_f64()))
                 .map_err(|e| e.to_string())
         });
+        // FIX: this needs to be the global scope. it's okay for now
         self.env.define_global(clock_fn.name, clock_fn.into());
+
+        let print_fn = NativeFunctionValue::new("print", 1, |ctx, args| {
+            // it's safe to index since the caller checks the arity
+            writeln!(ctx.stdout, "{}", args[0]).map_err(|e| e.to_string())?;
+
+            Ok(Value::Nil)
+        });
+        self.env.define_global(print_fn.name, print_fn.into());
     }
 
     /// Execute a lox program and act as a boundary between internal flow logic and the external API
@@ -107,6 +116,7 @@ impl Interpreter {
 
     /// TODO: this will be removed once print is moved to the standard library
     fn writeln(&mut self, message: &str) {
+        // TODO: handle this error
         writeln!(self.stdout, "{message}")
             .expect("failed to write to stdout - this should never fail");
     }
@@ -407,9 +417,12 @@ impl ExprVisitor for Interpreter {
             .collect::<Result<_, _>>()?;
 
         // invoke the function
+        let ctx = NativeFunctionContext {
+            stdout: &mut *self.stdout,
+        };
         match callee {
             Value::Function(func) => self.call_function(&func, &args),
-            Value::NativeFunction(native) => match (native.f)(&args) {
+            Value::NativeFunction(native) => match (native.f)(ctx, &args) {
                 Ok(v) => Ok(v),
                 Err(e) => Err(ControlFlow::Error {
                     error: RuntimeError::native(native.name, e, expr.span),
