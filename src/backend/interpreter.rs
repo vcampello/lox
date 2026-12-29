@@ -33,7 +33,7 @@ pub type InterpreterResult<T> = Result<T, RuntimeError>;
 type SignalResult<T> = Result<T, ControlFlow>;
 
 pub struct Interpreter {
-    env: Env,
+    pub env: Env, // TODO: inject it into the interpreter
     stdout: Box<dyn Write>,
 }
 
@@ -55,32 +55,9 @@ impl Interpreter {
         }
     }
 
-    // TODO: this doesn't belong inside the interpreter
-    fn register_std_lib(&mut self) {
-        let clock_fn = NativeFunctionValue::new("clock", 0, |_, _| {
-            use std::time::SystemTime;
-
-            SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .map(|v| Value::Number(v.as_secs_f64()))
-                .map_err(|e| e.to_string())
-        });
-        // FIX: this needs to be the global scope. it's okay for now
-        self.env.define_global(clock_fn.name, clock_fn.into());
-
-        let print_fn = NativeFunctionValue::new("print", 1, |ctx, args| {
-            // it's safe to index since the caller checks the arity
-            writeln!(ctx.stdout, "{}", args[0]).map_err(|e| e.to_string())?;
-
-            Ok(Value::Nil)
-        });
-        self.env.define_global(print_fn.name, print_fn.into());
-    }
-
     /// Execute a lox program and act as a boundary between internal flow logic and the external API
     pub fn execute(&mut self, stmts: &[Stmt]) -> InterpreterResult<()> {
         // TODO: move this to a more sensible mechanism. It's okay for the PoC
-        self.register_std_lib();
         match self.visit_stmts(stmts) {
             Ok(v) => Ok(v),
             Err(signal) => match signal {

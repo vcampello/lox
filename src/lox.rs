@@ -1,6 +1,6 @@
 use crate::{
     LoxError,
-    backend::Interpreter,
+    backend::{Interpreter, std_lib},
     frontend::{Parser, Scanner},
 };
 use miette::{NamedSource, Report};
@@ -23,10 +23,14 @@ impl Lox {
         Self::with_writer(Box::new(stdout()))
     }
 
+    // TODO: maybe use option functions like in go?
     pub fn with_writer(stdout: Box<dyn Write>) -> Self {
-        Self {
-            interpreter: Interpreter::with_writer(stdout),
-        }
+        let mut interpreter = Interpreter::with_writer(stdout);
+
+        // TODO: this should be somewhere else. See previous comment for ideas
+        std_lib::register(&mut interpreter);
+
+        Self { interpreter }
     }
 
     /// raw lox pipeline
