@@ -77,6 +77,16 @@ impl Interpreter {
         }
     }
 
+    /// Wrap execution with an environment scope
+    fn with_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.env.begin_scope();
+
+        let result = f(self);
+
+        self.env.end_scope();
+        result
+    }
+
     /// Loop over a list of statements. This only exists so visit_stmt can remain atomic
     fn visit_stmts(&mut self, stmts: &[Stmt]) -> SignalResult<()> {
         for stmt in stmts.iter() {
