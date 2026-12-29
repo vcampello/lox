@@ -107,14 +107,7 @@ impl StmtVisitor for Interpreter {
     type Output = SignalResult<()>;
 
     fn visit_block(&mut self, stmt: &BlockStmt) -> Self::Output {
-        // new scope for the upcoming block
-        self.env.begin_scope();
-
-        // the scope needs to be dropped regardless of the result
-        let result = self.visit_stmts(&stmt.stmts);
-        self.env.end_scope();
-
-        result
+        self.with_scope(|this| this.visit_stmts(&stmt.stmts))
     }
 
     fn visit_expr_stmt(&mut self, stmt: &ExprStmt) -> Self::Output {
