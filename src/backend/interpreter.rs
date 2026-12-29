@@ -375,27 +375,21 @@ impl ExprVisitor for Interpreter {
         self.env.leave_frame();
 
         // Catch returns
-        let value = match result {
-            Ok(_) => Value::Nil,
-            // REFACTOR: this is so ugly
+        match result {
+            // function always return something
+            Ok(()) => Ok(Value::Nil),
             Err(signal) => match signal {
-                ControlFlow::Return { value, .. } => value,
-                ControlFlow::Break { span } => {
-                    return Err(ControlFlow::Error {
+                // it returned an actual value
+                ControlFlow::Return { value, .. } => Ok(value),
+                // invalid signals
+                ControlFlow::Break { span } | ControlFlow::Continue { span } => {
+                    Err(ControlFlow::Error {
                         error: RuntimeError::misplaced_control_flow(signal.to_string(), span),
-                    });
+                    })
                 }
-                ControlFlow::Continue { span } => {
-                    return Err(ControlFlow::Error {
-                        error: RuntimeError::misplaced_control_flow(signal.to_string(), span),
-                    });
-                }
-                ControlFlow::Error { .. } => {
-                    return Err(signal);
-                }
+                // oh no
+                ControlFlow::Error { .. } => Err(signal),
             },
-        };
-
-        Ok(value)
+        }
     }
 }
