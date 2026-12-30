@@ -1,3 +1,5 @@
+use std::io::{Write, stdout};
+
 use super::*;
 
 pub fn register(interpreter: &mut Interpreter) {
@@ -8,7 +10,7 @@ pub fn register(interpreter: &mut Interpreter) {
 }
 
 fn native_clock() -> NativeFunctionValue {
-    NativeFunctionValue::new("clock", 0, |_, _| {
+    NativeFunctionValue::new("clock", 0, |_| {
         use std::time::SystemTime;
 
         SystemTime::now()
@@ -19,9 +21,9 @@ fn native_clock() -> NativeFunctionValue {
 }
 
 fn native_print() -> NativeFunctionValue {
-    NativeFunctionValue::new("print", 1, |ctx, args| {
-        // it's safe to index since the caller checks the arity
-        writeln!(ctx.stdout, "{}", args[0]).map_err(|e| e.to_string())?;
+    NativeFunctionValue::new("print", 1, |args| {
+        // there should only be 1 argument
+        writeln!(&stdout(), "{}", args[0]).map_err(|e| e.to_string())?;
 
         Ok(Value::Nil)
     })

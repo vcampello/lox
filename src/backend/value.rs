@@ -1,6 +1,5 @@
 use std::{
     fmt,
-    io::Write,
     sync::atomic::{AtomicU64, Ordering},
 };
 
@@ -52,11 +51,7 @@ pub struct NativeFunctionValue {
 }
 
 // TODO: decide whether to use a ValueError enum
-pub type NativeFunctionClosure = fn(ctx: NativeFunctionContext, &[Value]) -> Result<Value, String>;
-
-pub struct NativeFunctionContext<'a> {
-    pub stdout: &'a mut dyn Write,
-}
+pub type NativeFunctionClosure = fn(&[Value]) -> Result<Value, String>;
 
 impl NativeFunctionValue {
     pub fn new(name: &'static str, arity: usize, f: NativeFunctionClosure) -> Self {

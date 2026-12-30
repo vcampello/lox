@@ -1,7 +1,4 @@
-use std::{
-    fmt::Display,
-    io::{Write, stdout},
-};
+use std::fmt::Display;
 
 use super::*;
 use crate::{ast::*, common::Span};
@@ -32,29 +29,12 @@ pub type InterpreterResult<T> = Result<T, RuntimeError>;
 /// Internal interpreter result to unwind loops.
 type SignalResult<T> = Result<T, ControlFlow>;
 
+#[derive(Default, Debug)]
 pub struct Interpreter {
     pub env: Env, // TODO: inject it into the interpreter
-    stdout: Box<dyn Write>,
-}
-
-impl Default for Interpreter {
-    fn default() -> Self {
-        Self::with_stdout()
-    }
 }
 
 impl Interpreter {
-    pub fn with_stdout() -> Self {
-        Self::with_writer(Box::new(stdout()))
-    }
-
-    pub fn with_writer(stdout: Box<dyn Write>) -> Self {
-        Self {
-            env: Env::new(),
-            stdout,
-        }
-    }
-
     /// Execute a lox program and act as a boundary between internal flow logic and the external API
     pub fn execute(&mut self, stmts: &[Stmt]) -> InterpreterResult<()> {
         // TODO: move this to a more sensible mechanism. It's okay for the PoC
@@ -89,13 +69,6 @@ impl Interpreter {
         }
 
         Ok(())
-    }
-
-    /// TODO: this will be removed once print is moved to the standard library
-    fn writeln(&mut self, message: &str) {
-        // TODO: handle this error
-        writeln!(self.stdout, "{message}")
-            .expect("failed to write to stdout - this should never fail");
     }
 
     fn call_function(&mut self, func: &FunctionValue, args: &[Value]) -> SignalResult<Value> {
@@ -143,13 +116,6 @@ impl StmtVisitor for Interpreter {
 
     fn visit_expr_stmt(&mut self, stmt: &ExprStmt) -> Self::Output {
         self.visit_expr(&stmt.expr)?;
-        Ok(())
-    }
-
-    /// TODO: this will be removed once print is moved to the standard library
-    fn visit_print(&mut self, stmt: &PrintStmt) -> Self::Output {
-        let result = self.visit_expr(&stmt.expr)?;
-        self.writeln(&result.to_string());
         Ok(())
     }
 
@@ -393,13 +359,9 @@ impl ExprVisitor for Interpreter {
             .map(|arg| self.visit_expr(arg))
             .collect::<Result<_, _>>()?;
 
-        // invoke the function
-        let ctx = NativeFunctionContext {
-            stdout: &mut *self.stdout,
-        };
         match callee {
             Value::Function(func) => self.call_function(&func, &args),
-            Value::NativeFunction(native) => match (native.f)(ctx, &args) {
+            Value::NativeFunction(native) => match (native.f)(&args) {
                 Ok(v) => Ok(v),
                 Err(e) => Err(ControlFlow::Error {
                     error: RuntimeError::native(native.name, e, expr.span),

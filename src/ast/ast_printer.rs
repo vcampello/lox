@@ -85,10 +85,6 @@ impl StmtVisitor for AstPrinter {
         stmt.expr.visit(self)
     }
 
-    fn visit_print(&mut self, stmt: &PrintStmt) -> Self::Output {
-        format!("(print {})", stmt.expr.visit(self))
-    }
-
     fn visit_variable(&mut self, stmt: &VariableStmt) -> Self::Output {
         match &stmt.initializer {
             Some(expr) => format!("(var {} = {})", stmt.name, expr.visit(self)),

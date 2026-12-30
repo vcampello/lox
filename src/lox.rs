@@ -4,7 +4,6 @@ use crate::{
     frontend::{Parser, Scanner},
 };
 use miette::{NamedSource, Report};
-use std::io::{Write, stdout};
 
 pub struct Lox {
     interpreter: Interpreter,
@@ -12,20 +11,15 @@ pub struct Lox {
 
 impl Default for Lox {
     fn default() -> Self {
-        Self::with_stdout()
+        Self::new()
     }
 }
 
 pub type LoxResult<T> = Result<T, LoxError>;
 
 impl Lox {
-    pub fn with_stdout() -> Self {
-        Self::with_writer(Box::new(stdout()))
-    }
-
-    // TODO: maybe use option functions like in go?
-    pub fn with_writer(stdout: Box<dyn Write>) -> Self {
-        let mut interpreter = Interpreter::with_writer(stdout);
+    pub fn new() -> Self {
+        let mut interpreter = Interpreter::default();
 
         // TODO: this should be somewhere else. See previous comment for ideas
         std_lib::register(&mut interpreter);

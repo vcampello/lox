@@ -11,10 +11,6 @@ pub struct Stmt {
 }
 
 impl Stmt {
-    pub fn print_stmt(expr: Expr) -> Self {
-        PrintStmt::new(expr).into()
-    }
-
     pub fn continue_stmt(span: Span) -> Self {
         ContinueStmt::new(span).into()
     }
@@ -78,7 +74,6 @@ pub enum StmtKind {
     ExprStmt(ExprStmt),
     For(ForStmt),
     Function(FunctionStmt),
-    Print(PrintStmt),
     Return(ReturnStmt),
     Variable(VariableStmt),
     While(WhileStmt),
@@ -115,8 +110,6 @@ pub trait StmtVisitor {
     fn visit_expr_stmt(&mut self, stmt: &ExprStmt) -> Self::Output;
     fn visit_for(&mut self, stmt: &ForStmt) -> Self::Output;
     fn visit_function(&mut self, stmt: &FunctionStmt) -> Self::Output;
-    /// TODO: this will be removed once print is moved to the standard library
-    fn visit_print(&mut self, stmt: &PrintStmt) -> Self::Output;
     fn visit_return(&mut self, stmt: &ReturnStmt) -> Self::Output;
     fn visit_variable(&mut self, stmt: &VariableStmt) -> Self::Output;
     fn visit_while(&mut self, stmt: &WhileStmt) -> Self::Output;
@@ -127,7 +120,6 @@ pub fn walk_stmt<V: StmtVisitor>(stmt: &StmtKind, visitor: &mut V) -> V::Output 
     match stmt {
         StmtKind::Block(s) => visitor.visit_block(s),
         StmtKind::ExprStmt(s) => visitor.visit_expr_stmt(s),
-        StmtKind::Print(s) => visitor.visit_print(s),
         StmtKind::Variable(s) => visitor.visit_variable(s),
         StmtKind::Conditional(s) => visitor.visit_conditional(s),
         StmtKind::While(s) => visitor.visit_while(s),
@@ -189,30 +181,6 @@ impl From<ExprStmt> for Stmt {
         Self {
             span: value.span,
             kind: StmtKind::ExprStmt(value),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, PartialOrd)]
-pub struct PrintStmt {
-    pub span: Span,
-    pub expr: Expr,
-}
-
-impl PrintStmt {
-    pub fn new(expr: Expr) -> Self {
-        Self {
-            span: expr.span,
-            expr,
-        }
-    }
-}
-
-impl From<PrintStmt> for Stmt {
-    fn from(value: PrintStmt) -> Self {
-        Self {
-            span: value.span,
-            kind: StmtKind::Print(value),
         }
     }
 }

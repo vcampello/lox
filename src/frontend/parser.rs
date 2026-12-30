@@ -53,7 +53,6 @@ impl<'a> Parser<'a> {
                     | TokenKind::While
                     | TokenKind::Break
                     | TokenKind::Continue
-                    | TokenKind::Print
                     | TokenKind::Return
                     | TokenKind::Eof => return,
                     _ => continue,
@@ -397,10 +396,6 @@ impl<'a> Parser<'a> {
         // FIXME: each one of these method calls should consume it's own starting token like
         // block_stmt
         match self.iter.peek().map(|token| &token.kind) {
-            Some(TokenKind::Print) => {
-                self.advance();
-                self.print_stmt()
-            }
             Some(TokenKind::Continue) => {
                 self.advance();
                 self.continue_stmt()
@@ -428,16 +423,6 @@ impl<'a> Parser<'a> {
             }
             _ => self.expression_stmt(),
         }
-    }
-
-    fn print_stmt(&mut self) -> ParserResult<Stmt> {
-        let expr = self.expression()?;
-        self.consume(
-            TokenKind::Semicolon,
-            "missing ; after expression".to_string(),
-        )?;
-
-        Ok(Stmt::print_stmt(expr))
     }
 
     fn while_stmt(&mut self) -> ParserResult<Stmt> {
