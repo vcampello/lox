@@ -7,6 +7,7 @@ A work-in-progress Rust implementation of the Lox programming language from [Cra
 To implement the following:
 
 - Interpreter - in progress
+- Test suite
 - Formatter
 - LSP
 - Debugger
@@ -43,6 +44,7 @@ Currently implemented:
 Not yet implemented:
 
 - Classes
+- Test suite
 
 ## Usage
 
