@@ -29,15 +29,18 @@ pub type InterpreterResult<T> = Result<T, RuntimeError>;
 /// Internal interpreter result to unwind loops.
 type SignalResult<T> = Result<T, ControlFlow>;
 
-#[derive(Default, Debug)]
+#[derive(Debug)]
 pub struct Interpreter {
-    pub env: Env, // TODO: inject it into the interpreter
+    pub env: Env,
 }
 
 impl Interpreter {
+    pub fn new(env: Env) -> Self {
+        Self { env }
+    }
+
     /// Execute a lox program and act as a boundary between internal flow logic and the external API
     pub fn execute(&mut self, stmts: &[Stmt]) -> InterpreterResult<()> {
-        // TODO: move this to a more sensible mechanism. It's okay for the PoC
         match self.visit_stmts(stmts) {
             Ok(v) => Ok(v),
             Err(signal) => match signal {
@@ -46,7 +49,7 @@ impl Interpreter {
                 | ControlFlow::Return { span, .. } => Err(RuntimeError::misplaced_control_flow(
                     signal.to_string(),
                     span,
-                )),
+                )), // TODO: should there be a map error function for this?
                 ControlFlow::Error { error, .. } => Err(error),
             },
         }

@@ -1,6 +1,6 @@
 use crate::{
     LoxError,
-    backend::{Interpreter, std_lib},
+    backend::{Env, Interpreter, std_lib},
     frontend::{Parser, Scanner},
 };
 use miette::{NamedSource, Report};
@@ -19,12 +19,12 @@ pub type LoxResult<T> = Result<T, LoxError>;
 
 impl Lox {
     pub fn new() -> Self {
-        let mut interpreter = Interpreter::default();
+        let mut env = Env::default();
+        std_lib::register(&mut env);
 
-        // TODO: this should be somewhere else. See previous comment for ideas
-        std_lib::register(&mut interpreter);
-
-        Self { interpreter }
+        Self {
+            interpreter: Interpreter::new(env),
+        }
     }
 
     /// raw lox pipeline

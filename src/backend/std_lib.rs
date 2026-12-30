@@ -2,10 +2,10 @@ use std::io::{Write, stdout};
 
 use super::*;
 
-pub fn register(interpreter: &mut Interpreter) {
+pub fn register(env: &mut Env) {
     let registry = [native_print(), native_clock()];
     for func in registry {
-        interpreter.env.define_global(func.name, func.into());
+        env.define_global(func.name, func.into());
     }
 }
 
