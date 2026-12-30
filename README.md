@@ -23,7 +23,6 @@ Currently implemented:
     - unary operators
     - logical operators (`and`, `or`)
 - Comments
-- `print` statement
 - Control flow:
     - if
     - else
@@ -36,10 +35,13 @@ Currently implemented:
     - strings
     - booleans
     - nil
+- Functions
+- Native functions
+    - print
+    - clock
 
 Not yet implemented:
 
-- Functions
 - Classes
 
 ## Usage
@@ -65,9 +67,9 @@ cargo run
 var a = "global";
 {
   var a = "local";
-  print a;  // local
+  print(a);  // local
 }
-print a;  // global
+print(a);  // global
 ```
 
 **For loops with Fibonacci:**
@@ -77,7 +79,7 @@ var a = 0;
 var temp;
 
 for (var b = 1; a < 100; b = temp + b) {
-  print a;
+  print(a);
   temp = a;
   a = b;
 }
@@ -93,22 +95,20 @@ while (i < 10) {
   if (i == 3) continue;
   if (i == 7) break;
 
-  print i;  // prints 1, 2, 4, 5, 6
+  print(i);  // prints 1, 2, 4, 5, 6
 }
 ```
 
 **Logical operators:**
 
 ```lox
-print "hi" or 2;      // hi
-print nil or "yes";   // yes
-print true and "ok";  // ok
+print("hi" or 2);      // hi
+print(nil or "yes");   // yes
+print(true and "ok");  // ok
 ```
 
 ## License
 
 MIT License - see [LICENSE](LICENSE) for details.
 
-This project is based on the Lox language specification from [Crafting Interpreters](https://craftinginterpreters.com/).  
-Tests adapted from the Crafting Interpreters test suite — Copyright (c) 2015 Robert Nystrom, MIT License.
-
+This project is based on the Lox language specification from [Crafting Interpreters](https://craftinginterpreters.com/).
