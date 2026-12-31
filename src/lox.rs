@@ -1,7 +1,7 @@
 use crate::{
     LoxError,
     backend::{Env, Interpreter, std_lib},
-    frontend::{Parser, Scanner},
+    frontend::{Parser, Resolver, Scanner},
 };
 use miette::{NamedSource, Report};
 
@@ -33,6 +33,7 @@ impl Lox {
         let tokens = scanner.scan_tokens()?;
         let mut parser = Parser::new(tokens);
         let stmts = parser.parse()?;
+        _ = Resolver::new(&stmts); // TODO: wire it up properly
         self.interpreter.execute(&stmts)?;
 
         Ok(())
