@@ -27,7 +27,7 @@ impl Display for ControlFlow {
 pub type InterpreterResult<T> = Result<T, RuntimeError>;
 
 /// Internal interpreter result to unwind loops.
-type SignalResult<T> = Result<T, ControlFlow>;
+type ControlFlowResult<T> = Result<T, ControlFlow>;
 
 #[derive(Debug)]
 pub struct Interpreter {
@@ -66,7 +66,7 @@ impl Interpreter {
     }
 
     /// Loop over a list of statements. This only exists so visit_stmt can remain atomic
-    fn visit_stmts(&mut self, stmts: &[Stmt]) -> SignalResult<()> {
+    fn visit_stmts(&mut self, stmts: &[Stmt]) -> ControlFlowResult<()> {
         for stmt in stmts.iter() {
             self.visit_stmt(stmt)?;
         }
@@ -74,7 +74,7 @@ impl Interpreter {
         Ok(())
     }
 
-    fn call_function(&mut self, func: &FunctionValue, args: &[Value]) -> SignalResult<Value> {
+    fn call_function(&mut self, func: &FunctionValue, args: &[Value]) -> ControlFlowResult<Value> {
         // Enter the context of the closure
         self.env.enter_frame(func.scope.clone());
 
@@ -111,7 +111,7 @@ impl Interpreter {
 }
 
 impl StmtVisitor for Interpreter {
-    type Output = SignalResult<()>;
+    type Output = ControlFlowResult<()>;
 
     fn visit_block(&mut self, stmt: &BlockStmt) -> Self::Output {
         self.with_scope(|this| this.visit_stmts(&stmt.stmts))
@@ -224,7 +224,7 @@ impl StmtVisitor for Interpreter {
 }
 
 impl ExprVisitor for Interpreter {
-    type Output = SignalResult<Value>;
+    type Output = ControlFlowResult<Value>;
 
     fn visit_unary(&mut self, expr: &UnaryExpr) -> Self::Output {
         let right_result = self.visit_expr(&expr.right)?;
