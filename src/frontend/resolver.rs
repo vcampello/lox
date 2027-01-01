@@ -39,9 +39,7 @@ impl Resolver {
 
     /// Mark a variable in the innermost scope as ready
     fn define(&mut self, name: &str) {
-        if let Some(scope) = self.scopes.last_mut()
-            && let Some(is_ready) = scope.get_mut(name)
-        {
+        if let Some(is_ready) = self.scopes.last_mut().and_then(|s| s.get_mut(name)) {
             *is_ready = true;
         }
     }
@@ -50,30 +48,54 @@ impl Resolver {
 impl ExprVisitor for Resolver {
     type Output = ();
 
-    fn visit_assignment(&mut self, _expr: &AssignmentExpr) -> Self::Output {}
+    fn visit_assignment(&mut self, expr: &AssignmentExpr) -> Self::Output {
+        self.visit_expr(&expr.value);
+        self.resolve_local(expr.span, &expr.name.lexeme);
+    }
 
-    fn visit_binary(&mut self, _expr: &BinaryExpr) -> Self::Output {}
+    fn visit_binary(&mut self, expr: &BinaryExpr) {
+        self.visit_expr(&expr.left);
+        self.visit_expr(&expr.right);
+    }
 
-    fn visit_bool(&mut self, _expr: &BoolLiteralExpr) -> Self::Output {}
+    fn visit_bool(&mut self, _expr: &BoolLiteralExpr) -> Self::Output {
+        // nothing to do
+    }
 
-    fn visit_call(&mut self, _expr: &CallExpr) -> Self::Output {}
+    fn visit_call(&mut self, expr: &CallExpr) -> Self::Output {
+        self.visit_expr(&expr.callee);
+        for param in &expr.arguments {
+            self.visit_expr(&param);
+        }
+    }
 
-    fn visit_grouping(&mut self, _expr: &GroupingExpr) -> Self::Output {}
+    fn visit_grouping(&mut self, expr: &GroupingExpr) -> Self::Output {
+        self.visit_expr(&expr.group);
+    }
 
-    fn visit_logical(&mut self, _expr: &LogicalExpr) -> Self::Output {}
+    fn visit_logical(&mut self, expr: &LogicalExpr) -> Self::Output {
+        self.visit_expr(&expr.left);
+        self.visit_expr(&expr.right);
+    }
 
-    fn visit_nil(&mut self, _expr: &NilExpr) -> Self::Output {}
+    fn visit_nil(&mut self, _expr: &NilExpr) -> Self::Output {
+        // nothing to do
+    }
 
-    fn visit_number(&mut self, _expr: &NumberLiteralExpr) -> Self::Output {}
+    fn visit_number(&mut self, _expr: &NumberLiteralExpr) -> Self::Output {
+        // nothing to do
+    }
 
-    fn visit_string(&mut self, _expr: &StringLiteralExpr) -> Self::Output {}
+    fn visit_string(&mut self, _expr: &StringLiteralExpr) -> Self::Output {
+        // nothing to do
+    }
 
-    fn visit_unary(&mut self, _expr: &UnaryExpr) -> Self::Output {}
+    fn visit_unary(&mut self, expr: &UnaryExpr) -> Self::Output {
+        self.visit_expr(&expr.right);
+    }
 
     fn visit_variable(&mut self, expr: &VariableExpr) -> Self::Output {
-        if let Some(scope) = self.scopes.last()
-            && !scope.get(&expr.var.lexeme).unwrap_or(&false)
-        {
+        if self.scopes.last().and_then(|s| s.get(&expr.var.lexeme)) == Some(&false) {
             todo!("Can't read local variable in its own initializer.");
         }
 
@@ -92,17 +114,57 @@ impl StmtVisitor for Resolver {
 
     fn visit_break(&mut self, _stmt: &BreakStmt) -> Self::Output {}
 
-    fn visit_conditional(&mut self, _stmt: &ConditionalStmt) -> Self::Output {}
+    fn visit_conditional(&mut self, stmt: &ConditionalStmt) -> Self::Output {
+        self.visit_expr(&stmt.condition);
+        self.visit_stmt(&stmt.when_true);
+        if let Some(when_false) = stmt.when_false.as_ref() {
+            self.visit_stmt(&when_false);
+        }
+    }
 
     fn visit_continue(&mut self, _stmt: &ContinueStmt) -> Self::Output {}
 
-    fn visit_expr_stmt(&mut self, _stmt: &ExprStmt) -> Self::Output {}
+    fn visit_expr_stmt(&mut self, stmt: &ExprStmt) -> Self::Output {
+        self.visit_expr(&stmt.expr);
+    }
 
-    fn visit_for(&mut self, _stmt: &ForStmt) -> Self::Output {}
+    fn visit_for(&mut self, stmt: &ForStmt) -> Self::Output {
+        if let Some(initializer) = stmt.initializer.as_ref() {
+            self.visit_stmt(initializer);
+        }
+        if let Some(condition) = stmt.condition.as_ref() {
+            self.visit_expr(condition);
+        }
+        if let Some(increment) = stmt.increment.as_ref() {
+            self.visit_expr(increment);
+        }
 
-    fn visit_function(&mut self, _stmt: &FunctionStmt) -> Self::Output {}
+        self.visit_stmt(&stmt.body);
+    }
 
-    fn visit_return(&mut self, _stmt: &ReturnStmt) -> Self::Output {}
+    fn visit_function(&mut self, stmt: &FunctionStmt) -> Self::Output {
+        self.declare(stmt.name.clone());
+        self.define(&stmt.name);
+
+        self.begin_scope();
+        for param in &stmt.params {
+            self.declare(param.lexeme.clone());
+            self.define(&param.lexeme);
+        }
+
+        match &stmt.body.kind {
+            StmtKind::Block(block) => self.resolve(&block.stmts),
+            _ => self.visit_stmt(&stmt.body),
+        }
+
+        self.end_scope();
+    }
+
+    fn visit_return(&mut self, stmt: &ReturnStmt) -> Self::Output {
+        if let Some(value_expr) = stmt.value.as_ref() {
+            self.visit_expr(value_expr)
+        }
+    }
 
     fn visit_variable(&mut self, stmt: &VariableStmt) -> Self::Output {
         self.declare(stmt.name.clone());
@@ -112,5 +174,8 @@ impl StmtVisitor for Resolver {
         self.define(&stmt.name);
     }
 
-    fn visit_while(&mut self, _stmt: &WhileStmt) -> Self::Output {}
+    fn visit_while(&mut self, stmt: &WhileStmt) -> Self::Output {
+        self.visit_expr(&stmt.condition);
+        self.visit_stmt(&stmt.body);
+    }
 }
