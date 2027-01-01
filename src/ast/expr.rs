@@ -1,4 +1,4 @@
-use std::ops::Deref;
+use std::{ops::Deref, sync::atomic::AtomicU64};
 
 use super::{Token, TokenKind};
 use crate::{
@@ -419,11 +419,14 @@ impl From<GroupingExpr> for Expr {
 pub struct VariableExpr {
     pub span: Span,
     pub var: Token,
+    pub id: u64, // Enforce uniqueness for the resolver
 }
 
 impl VariableExpr {
     pub fn new(var: Token) -> Self {
+        static ID: AtomicU64 = AtomicU64::new(0);
         Self {
+            id: ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             span: var.span,
             var,
         }
@@ -444,11 +447,14 @@ pub struct AssignmentExpr {
     pub span: Span,
     pub name: Token,
     pub value: Box<Expr>,
+    pub id: u64, // Enforce uniqueness for the resolver
 }
 
 impl AssignmentExpr {
     pub fn new(name: Token, value: Expr) -> Self {
+        static ID: AtomicU64 = AtomicU64::new(0);
         Self {
+            id: ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             span: name.span.merge(&value.span),
             name,
             value: Box::new(value),
