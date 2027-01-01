@@ -33,7 +33,10 @@ impl Lox {
         let tokens = scanner.scan_tokens()?;
         let mut parser = Parser::new(tokens);
         let stmts = parser.parse()?;
-        _ = Resolver::new(&stmts); // TODO: wire it up properly
+        let mut resolver = Resolver::default();
+        resolver.resolve(&stmts); // TODO: wire it up properly
+        dbg!(resolver);
+
         self.interpreter.execute(&stmts)?;
 
         Ok(())

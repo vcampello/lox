@@ -1,6 +1,6 @@
 use miette::SourceSpan;
 
-#[derive(Debug, Clone, Default, Copy, PartialEq, PartialOrd)]
+#[derive(Debug, Clone, Default, Copy, PartialEq, PartialOrd, Hash, Eq)]
 pub struct Span {
     /// source code end line (0 indexed)
     pub line: usize,
