@@ -78,7 +78,7 @@ impl ExprVisitor for Resolver {
         self.visit_expr(&expr.right);
     }
 
-    fn visit_nil(&mut self, _expr: &NilExpr) -> Self::Output {
+    fn visit_nil(&mut self, _expr: &NilLiteralExpr) -> Self::Output {
         // nothing to do
     }
 

@@ -24,7 +24,7 @@ impl ExprVisitor for AstPrinter {
         expr.value.to_string()
     }
 
-    fn visit_nil(&mut self, _expr: &NilExpr) -> String {
+    fn visit_nil(&mut self, _expr: &NilLiteralExpr) -> String {
         "nil".to_string()
     }
 

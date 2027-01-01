@@ -44,7 +44,7 @@ impl Expr {
     }
 
     pub fn nil(at: Span) -> Self {
-        NilExpr::new(at).into()
+        NilLiteralExpr::new(at).into()
     }
 
     pub fn unary(operator: Spanned<UnaryOp>, right: Expr) -> Self {
@@ -72,7 +72,7 @@ impl From<ExprKind> for Expr {
             ExprKind::BoolLiteral(bool_literal_expr) => bool_literal_expr.into(),
             ExprKind::NumberLiteral(number_literal_expr) => number_literal_expr.into(),
             ExprKind::StringLiteral(string_literal_expr) => string_literal_expr.into(),
-            ExprKind::Nil(nil_expr) => nil_expr.into(),
+            ExprKind::NilLieral(nil_expr) => nil_expr.into(),
             ExprKind::CallExpr(call_expr) => call_expr.into(),
         }
     }
@@ -215,7 +215,7 @@ pub enum ExprKind {
 
     // Treat literals as individual expressions
     BoolLiteral(BoolLiteralExpr),
-    Nil(NilExpr),
+    NilLieral(NilLiteralExpr),
     NumberLiteral(NumberLiteralExpr),
     StringLiteral(StringLiteralExpr),
 }
@@ -250,7 +250,7 @@ pub trait ExprVisitor {
     fn visit_call(&mut self, expr: &CallExpr) -> Self::Output;
     fn visit_grouping(&mut self, expr: &GroupingExpr) -> Self::Output;
     fn visit_logical(&mut self, expr: &LogicalExpr) -> Self::Output;
-    fn visit_nil(&mut self, expr: &NilExpr) -> Self::Output;
+    fn visit_nil(&mut self, expr: &NilLiteralExpr) -> Self::Output;
     fn visit_number(&mut self, expr: &NumberLiteralExpr) -> Self::Output;
     fn visit_string(&mut self, expr: &StringLiteralExpr) -> Self::Output;
     fn visit_unary(&mut self, expr: &UnaryExpr) -> Self::Output;
@@ -266,7 +266,7 @@ pub fn walk_expr<V: ExprVisitor>(expr: &ExprKind, visitor: &mut V) -> V::Output 
         ExprKind::CallExpr(e) => visitor.visit_call(e),
         ExprKind::Grouping(e) => visitor.visit_grouping(e),
         ExprKind::Logical(e) => visitor.visit_logical(e),
-        ExprKind::Nil(e) => visitor.visit_nil(e),
+        ExprKind::NilLieral(e) => visitor.visit_nil(e),
         ExprKind::NumberLiteral(e) => visitor.visit_number(e),
         ExprKind::StringLiteral(e) => visitor.visit_string(e),
         ExprKind::Unary(e) => visitor.visit_unary(e),
@@ -586,21 +586,21 @@ impl From<StringLiteralExpr> for Expr {
 }
 
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
-pub struct NilExpr {
+pub struct NilLiteralExpr {
     pub span: Span,
 }
 
-impl NilExpr {
+impl NilLiteralExpr {
     pub fn new(span: Span) -> Self {
         Self { span }
     }
 }
 
-impl From<NilExpr> for Expr {
-    fn from(value: NilExpr) -> Self {
+impl From<NilLiteralExpr> for Expr {
+    fn from(value: NilLiteralExpr) -> Self {
         Self {
             span: value.span,
-            kind: ExprKind::Nil(value),
+            kind: ExprKind::NilLieral(value),
         }
     }
 }

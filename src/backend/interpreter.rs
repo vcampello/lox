@@ -328,7 +328,7 @@ impl ExprVisitor for Interpreter {
         Ok(Value::String(expr.value.to_string()))
     }
 
-    fn visit_nil(&mut self, _expr: &NilExpr) -> Self::Output {
+    fn visit_nil(&mut self, _expr: &NilLiteralExpr) -> Self::Output {
         Ok(Value::Nil)
     }
 
