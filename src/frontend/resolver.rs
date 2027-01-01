@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use crate::ast::*;
+use crate::{ast::*, common::NodeId};
 
 #[derive(Debug, Default)]
 pub struct Resolver {
     pub scopes: Vec<HashMap<String, bool>>,
-    pub locals: HashMap<u64, usize>,
+    pub locals: HashMap<NodeId, usize>,
 }
 
 impl Resolver {
@@ -15,9 +15,9 @@ impl Resolver {
         }
     }
 
-    fn resolve_local(&mut self, id: u64, name: &str) {
+    fn resolve_local(&mut self, node_id: NodeId, name: &str) {
         if let Some(index) = self.scopes.iter().rev().position(|s| s.contains_key(name)) {
-            self.locals.insert(id, index);
+            self.locals.insert(node_id, index);
             return;
         }
     }
@@ -50,7 +50,7 @@ impl ExprVisitor for Resolver {
 
     fn visit_assignment(&mut self, expr: &AssignmentExpr) -> Self::Output {
         self.visit_expr(&expr.value);
-        self.resolve_local(expr.id, &expr.name.lexeme);
+        self.resolve_local(expr.node_id, &expr.name.lexeme);
     }
 
     fn visit_binary(&mut self, expr: &BinaryExpr) {
@@ -99,7 +99,7 @@ impl ExprVisitor for Resolver {
             todo!("Can't read local variable in its own initializer.");
         }
 
-        self.resolve_local(expr.id, &expr.var.lexeme);
+        self.resolve_local(expr.node_id, &expr.var.lexeme);
     }
 }
 

@@ -1,9 +1,9 @@
-use std::{ops::Deref, sync::atomic::AtomicU64};
+use std::ops::Deref;
 
 use super::{Token, TokenKind};
 use crate::{
     ast::AstPrinter,
-    common::{Span, Spanned},
+    common::{NodeId, NodeIdGenerator, Span, Spanned},
     frontend::ParserErrorKind,
 };
 
@@ -419,14 +419,14 @@ impl From<GroupingExpr> for Expr {
 pub struct VariableExpr {
     pub span: Span,
     pub var: Token,
-    pub id: u64, // Enforce uniqueness for the resolver
+    pub node_id: NodeId, // Enforce uniqueness for the resolver
 }
 
 impl VariableExpr {
     pub fn new(var: Token) -> Self {
-        static ID: AtomicU64 = AtomicU64::new(0);
+        static ID_GEN: NodeIdGenerator = NodeIdGenerator::new(0);
         Self {
-            id: ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            node_id: ID_GEN.next_id(),
             span: var.span,
             var,
         }
@@ -447,14 +447,14 @@ pub struct AssignmentExpr {
     pub span: Span,
     pub name: Token,
     pub value: Box<Expr>,
-    pub id: u64, // Enforce uniqueness for the resolver
+    pub node_id: NodeId, // Enforce uniqueness for the resolver
 }
 
 impl AssignmentExpr {
     pub fn new(name: Token, value: Expr) -> Self {
-        static ID: AtomicU64 = AtomicU64::new(0);
+        static ID_GEN: NodeIdGenerator = NodeIdGenerator::new(0);
         Self {
-            id: ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            node_id: ID_GEN.next_id(),
             span: name.span.merge(&value.span),
             name,
             value: Box::new(value),

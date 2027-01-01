@@ -3,20 +3,24 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use crate::{ast::FunctionStmt, backend::LinkedScope};
+use crate::{
+    ast::FunctionStmt,
+    backend::LinkedScope,
+    common::{NodeId, NodeIdGenerator},
+};
 
 #[derive(Clone, Debug)]
 pub struct FunctionValue {
-    id: u64, // used for comparing function identities
+    id: NodeId, // used for comparing function identities
     pub stmt: FunctionStmt,
     pub scope: LinkedScope, // This leaks memory but I'm not sure how to resolve it without an arena
 }
 
 impl FunctionValue {
     pub fn new(stmt: FunctionStmt, scope: LinkedScope) -> Self {
-        static ID: AtomicU64 = AtomicU64::new(0);
+        static ID_GEN: NodeIdGenerator = NodeIdGenerator::new(0);
         Self {
-            id: ID.fetch_add(1, Ordering::Relaxed),
+            id: ID_GEN.next_id(),
             stmt,
             scope,
         }
