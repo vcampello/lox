@@ -65,6 +65,18 @@ impl Interpreter {
         result
     }
 
+    /// Wrap execution in the context of the closure
+    fn with_context<T>(&mut self, scope: LinkedScope, f: impl FnOnce(&mut Self) -> T) -> T {
+        // Enter the context of the closure
+        self.env.enter_frame(scope);
+
+        let result = f(self);
+
+        // Leave the context of the closure
+        self.env.end_scope();
+        result
+    }
+
     /// Loop over a list of statements. This only exists so visit_stmt can remain atomic
     fn visit_stmts(&mut self, stmts: &[Stmt]) -> ControlFlowResult<()> {
         for stmt in stmts.iter() {
@@ -75,20 +87,17 @@ impl Interpreter {
     }
 
     fn call_function(&mut self, func: &FunctionValue, args: &[Value]) -> ControlFlowResult<Value> {
-        // Enter the context of the closure
-        self.env.enter_frame(func.scope.clone());
+        // Run in the context (env) of the function
+        let result = self.with_context(func.scope.clone(), |this| {
+            // Bind parameters
+            for (param, arg) in func.stmt.params.iter().zip(args) {
+                // assign to function scope
+                this.env.define(&param.lexeme, arg.clone());
+            }
 
-        // Bind parameters
-        for (param, arg) in func.stmt.params.iter().zip(args) {
-            // assign to function scope
-            self.env.define(&param.lexeme, arg.clone());
-        }
-
-        // execute body
-        let result = self.visit_stmt(&func.stmt.body);
-
-        // Leave the context of the closure
-        self.env.leave_frame();
+            // execute body
+            this.visit_stmt(&func.stmt.body)
+        });
 
         // Catch returns
         match result {
