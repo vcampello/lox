@@ -1,7 +1,7 @@
 use crate::{
     LoxError,
     backend::{Env, Interpreter, std_lib},
-    frontend::{Parser, Resolver, Scanner},
+    frontend::{Parser, Scanner, resolve_locals},
 };
 use miette::{NamedSource, Report};
 
@@ -29,15 +29,19 @@ impl Lox {
 
     /// raw lox pipeline
     pub fn pipeline(&mut self, src: &str) -> LoxResult<()> {
+        // Convert to tokens
         let mut scanner = Scanner::new(src);
         let tokens = scanner.scan_tokens()?;
+
+        // Asseble statements
         let mut parser = Parser::new(tokens);
         let stmts = parser.parse()?;
-        let mut resolver = Resolver::default();
-        resolver.resolve(&stmts); // TODO: wire it up properly
-        dbg!(resolver);
 
-        self.interpreter.execute(&stmts)?;
+        // Run static analysis for variable resolution
+        let locals = resolve_locals(&stmts);
+
+        // Run
+        self.interpreter.execute(&stmts, locals)?;
 
         Ok(())
     }

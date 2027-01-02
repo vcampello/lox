@@ -1,7 +1,7 @@
 use std::fmt::Display;
 
 use super::*;
-use crate::{ast::*, common::Span};
+use crate::{ast::*, common::Span, frontend::ResolvedLocals};
 
 /// Carries information for unwinding loops and errors.
 #[derive(Debug, Clone)]
@@ -31,16 +31,23 @@ type ControlFlowResult<T> = Result<T, ControlFlow>;
 
 #[derive(Debug)]
 pub struct Interpreter {
-    pub env: Env,
+    env: Env,
+    resolved_locals: ResolvedLocals,
 }
 
 impl Interpreter {
     pub fn new(env: Env) -> Self {
-        Self { env }
+        Self {
+            env,
+            resolved_locals: Default::default(),
+        }
     }
 
     /// Execute a lox program and act as a boundary between internal flow logic and the external API
-    pub fn execute(&mut self, stmts: &[Stmt]) -> InterpreterResult<()> {
+    pub fn execute(&mut self, stmts: &[Stmt], locals: ResolvedLocals) -> InterpreterResult<()> {
+        // Add new resolved locals
+        self.resolved_locals.extend(locals);
+
         match self.visit_stmts(stmts) {
             Ok(v) => Ok(v),
             Err(signal) => match signal {

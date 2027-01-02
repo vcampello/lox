@@ -2,20 +2,31 @@ use std::collections::HashMap;
 
 use crate::{ast::*, common::NodeId};
 
+// This might become a struct eventually
+pub type ResolvedLocals = HashMap<NodeId, usize>;
+
+/// Run static analysis for variables
+pub fn resolve_locals(stmts: &[Stmt]) -> ResolvedLocals {
+    let mut resolver = Resolver::default();
+    resolver.resolve_stmts(stmts);
+
+    resolver.locals
+}
+
 #[derive(Debug, Default)]
-pub struct Resolver {
-    pub scopes: Vec<HashMap<String, bool>>,
-    pub locals: HashMap<NodeId, usize>,
+struct Resolver {
+    scopes: Vec<HashMap<String, bool>>,
+    locals: ResolvedLocals,
 }
 
 impl Resolver {
-    pub fn resolve(&mut self, stmts: &[Stmt]) {
+    fn resolve_stmts(&mut self, stmts: &[Stmt]) {
         for stmt in stmts {
             self.visit_stmt(stmt);
         }
     }
 
-    fn resolve_local(&mut self, node_id: NodeId, name: &str) {
+    fn register_local(&mut self, node_id: NodeId, name: &str) {
         if let Some(index) = self.scopes.iter().rev().position(|s| s.contains_key(name)) {
             self.locals.insert(node_id, index);
             return;
@@ -50,7 +61,7 @@ impl ExprVisitor for Resolver {
 
     fn visit_assignment(&mut self, expr: &AssignmentExpr) -> Self::Output {
         self.visit_expr(&expr.value);
-        self.resolve_local(expr.node_id, &expr.name.lexeme);
+        self.register_local(expr.node_id, &expr.name.lexeme);
     }
 
     fn visit_binary(&mut self, expr: &BinaryExpr) {
@@ -99,7 +110,7 @@ impl ExprVisitor for Resolver {
             todo!("Can't read local variable in its own initializer.");
         }
 
-        self.resolve_local(expr.node_id, &expr.var.lexeme);
+        self.register_local(expr.node_id, &expr.var.lexeme);
     }
 }
 
@@ -108,7 +119,7 @@ impl StmtVisitor for Resolver {
 
     fn visit_block(&mut self, stmt: &BlockStmt) -> Self::Output {
         self.begin_scope();
-        self.resolve(&stmt.stmts);
+        self.resolve_stmts(&stmt.stmts);
         self.end_scope();
     }
 
@@ -152,10 +163,7 @@ impl StmtVisitor for Resolver {
             self.define(&param.lexeme);
         }
 
-        match &stmt.body.kind {
-            StmtKind::Block(block) => self.resolve(&block.stmts),
-            _ => self.visit_stmt(&stmt.body),
-        }
+        self.visit_stmt(&stmt.body);
 
         self.end_scope();
     }
